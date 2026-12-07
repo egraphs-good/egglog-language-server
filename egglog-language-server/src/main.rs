@@ -63,7 +63,7 @@ fn desugar(src: &str) -> anyhow::Result<String> {
     use std::io::Write;
 
     let mut child = std::process::Command::new("egglog")
-        .args(["--show", "desugared-egglog", "/dev/stdin"])
+        .args(["--mode", "desugar", "/dev/stdin"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -99,7 +99,7 @@ impl Backend {
             .and_then(|root| root.join(path).ok())
     }
 
-    fn load(&self, url: &Url) -> Option<Ref<Url, SrcTree>> {
+    fn load(&self, url: &Url) -> Option<Ref<'_, Url, SrcTree>> {
         self.document_map
             .entry(url.clone())
             .or_try_insert_with(|| {
@@ -276,7 +276,7 @@ impl LanguageServer for Backend {
             .await;
 
         let mut highlighter = Highlighter::new();
-        let language = tree_sitter_egglog::language();
+        let language = tree_sitter::Language::new(tree_sitter_egglog::LANGUAGE);
         let mut language_config = HighlightConfiguration::new(
             language,
             "egglog",
@@ -297,7 +297,13 @@ impl LanguageServer for Backend {
         let root_node = tree.root_node();
 
         let highlights = highlighter
-            .highlight(&language_config, src_tree.src().as_bytes(), None, |_| None)
+            .highlight(
+                &language_config,
+                src_tree.src().as_bytes(),
+                None,
+                None,
+                |_| None,
+            )
             .map_err(|_| Error::internal_error())?;
 
         let mut current_highlight: Option<Highlight> = None;
@@ -380,6 +386,9 @@ impl LanguageServer for Backend {
     }
 
     async fn hover(&self, params: HoverParams) -> Result<Option<Hover>> {
+        // Globals must start with `$` in egglog 3.0.
+        const MARKER: &str = "$__egglog_ls_marker";
+
         fn desugar_node(mut node: Node, src: &str) -> Option<String> {
             while node.kind() != "command" {
                 let Some(p) = node.parent() else {
@@ -390,19 +399,19 @@ impl LanguageServer for Backend {
             }
 
             let src = format!(
-                "{}\n(let __marker 0)\n{}",
+                "{}\n(let {MARKER} 0)\n{}",
                 &src[..node.start_byte()],
                 &src[node.start_byte()..node.end_byte()]
             );
 
+            // The marker global may desugar into several lines, so keep only what follows the last one.
             desugar(&src).ok().map(|s| {
-                let mut lines = s.lines();
-                for line in lines.by_ref() {
-                    if line.contains("__marker") {
-                        break;
-                    }
-                }
-                lines.collect::<Vec<_>>().join("\n")
+                let lines = s.lines().collect::<Vec<_>>();
+                let start = lines
+                    .iter()
+                    .rposition(|line| line.contains(MARKER))
+                    .map_or(0, |i| i + 1);
+                lines[start..].join("\n")
             })
         }
 
@@ -546,4 +555,17 @@ async fn main() {
         document_map: DashMap::new(),
     });
     Server::new(stdin, stdout, socket).serve(service).await;
+}
+
+#[test]
+fn test_highlights_query_loads() {
+    let mut config = HighlightConfiguration::new(
+        tree_sitter::Language::new(tree_sitter_egglog::LANGUAGE),
+        "egglog",
+        tree_sitter_egglog::HIGHLIGHTS_QUERY,
+        "",
+        "",
+    )
+    .unwrap();
+    config.configure(TS_HIGHLIGHT_NAMES);
 }

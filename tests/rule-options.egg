@@ -1,0 +1,13 @@
+; Adapted from egglog tests/test_desugar.rs (rule names test)
+(datatype Math (Var String) (Wrap Math))
+(ruleset generated-names)
+(rule ((= x (Var "a"))) ((union x (Var "b")))
+    :ruleset generated-names :unsafe-seminaive :no-decomp
+    :internal-include-subsumed)
+(rewrite (Wrap (Var "c")) (Var "c") :subsume
+    :when ((= (Var "c") (Var "c"))) :ruleset generated-names)
+(birewrite (Wrap (Var "d")) (Var "d")
+    :when ((= (Var "d") (Var "d"))) :ruleset generated-names)
+(rule ((= x (Var "e"))) ((union x (Var "f"))) :name "named-rule")
+(rewrite (Wrap (Var "g")) (Var "g") :name "named-rewrite")
+(birewrite (Wrap (Var "h")) (Var "h") :name "named-birewrite")

@@ -109,4 +109,9 @@ clean:
 test:
 	$(TS) test
 
-.PHONY: all install uninstall clean test
+# Parse every egglog program in the repository's tests/ folder; fails on any parse error.
+# Run from the repository root with `make -C tree-sitter-egglog parse-tests`.
+parse-tests: $(PARSER)
+	$(TS) parse --quiet --stat $$(find ../tests -name '*.egg' | sort)
+
+.PHONY: all install uninstall clean test parse-tests

@@ -26,6 +26,23 @@ A language server and VScode extension for [egglog](https://github.com/egraphs-g
 - `npm install -g @vscode/vsce`
 
 To fully functional this extension, you need to install `egglog` command on your $PATH.
+The grammar targets egglog 3.0 (`cargo install egglog`).
+
+## Tests
+
+`cargo test` parses every egglog program in [`tests/`](tests) (copied from
+[egglog's test suite](https://github.com/egraphs-good/egglog/tree/main/tests)) and fails on any parse error.
+Between them, these files use every egglog 3.0 command, action, schedule and option keyword.
+
+To run the tree-sitter parser on those files directly (needs the `tree-sitter` CLI):
+
+```bash
+make -C tree-sitter-egglog parse-tests
+```
+
+It prints a per-file error location and exits non-zero if any file fails to parse.
+You can also parse a single file and see its syntax tree with
+`cd tree-sitter-egglog && tree-sitter parse ../tests/map.egg`.
 
 ## Build
 

@@ -1,5 +1,26 @@
+use streaming_iterator::StreamingIterator;
 use tower_lsp::lsp_types::*;
 use tree_sitter::{Node, Parser, Point, Query, QueryCursor, Tree, TreeCursor};
+
+/// Tree-sitter patterns for top-level commands that define a type. `@name` captures its name.
+const TYPE_DEFINITIONS: &[&str] = &[
+    r#"(command "datatype" (ident) @name)"#,
+    r#"(command "sort" (ident) @name)"#,
+    r#"(command "datatype*" (subdatatype (ident) @name))"#,
+];
+
+/// Tree-sitter patterns for top-level commands that define a function, constructor,
+/// global, or ruleset. `@name` captures its name.
+const IDENT_DEFINITIONS: &[&str] = &[
+    r#"(command "datatype" (variant (ident) @name))"#,
+    r#"(command "datatype*" (subdatatype (variant (ident) @name)))"#,
+    r#"(command "relation" (ident) @name)"#,
+    r#"(command "function" (ident) @name)"#,
+    r#"(command "constructor" (ident) @name)"#,
+    r#"(command . (action "let" (ident) @name))"#,
+    r#"(command "ruleset" (ident) @name)"#,
+    r#"(command "unstable-combined-ruleset" name: (ident) @name)"#,
+];
 
 #[derive(Debug)]
 pub struct SrcTree {
@@ -10,7 +31,7 @@ pub struct SrcTree {
 
 impl SrcTree {
     pub fn new(src: String) -> Self {
-        let language = tree_sitter_egglog::language();
+        let language = tree_sitter::Language::new(tree_sitter_egglog::LANGUAGE);
         let mut parser = Parser::new();
         parser
             .set_language(&language)
@@ -32,28 +53,20 @@ impl SrcTree {
         &self.tree
     }
 
-    pub fn global_types(&self) -> Vec<String> {
-        let queries = &[
-            Query::new(
-                &tree_sitter_egglog::language(),
-                r#"(command "datatype" (ident) @name)"#,
-            )
-            .unwrap(),
-            Query::new(
-                &tree_sitter_egglog::language(),
-                r#"(command "sort" (ident) @name)"#,
-            )
-            .unwrap(),
-        ];
-
-        queries
+    fn query_names(&self, patterns: &[&str]) -> Vec<String> {
+        patterns
             .iter()
-            .flat_map(|q| {
+            .flat_map(|pattern| {
+                let query = Query::new(
+                    &tree_sitter::Language::new(tree_sitter_egglog::LANGUAGE),
+                    pattern,
+                )
+                .unwrap();
                 let mut cursor = QueryCursor::new();
                 cursor
-                    .matches(q, self.tree.root_node(), self.src.as_bytes())
-                    .map(|m| {
-                        m.captures[0]
+                    .matches(&query, self.tree.root_node(), self.src.as_bytes())
+                    .map_deref(|m| {
+                        m.captures()[0]
                             .node
                             .utf8_text(self.src.as_bytes())
                             .unwrap()
@@ -64,52 +77,13 @@ impl SrcTree {
             .collect()
     }
 
+    pub fn global_types(&self) -> Vec<String> {
+        self.query_names(TYPE_DEFINITIONS)
+    }
+
     // names for other than types
     pub fn global_idents(&self) -> Vec<String> {
-        let queries = &[
-            Query::new(
-                &tree_sitter_egglog::language(),
-                r#"(command "datatype" (variant (ident) @name))"#,
-            )
-            .unwrap(),
-            Query::new(
-                &tree_sitter_egglog::language(),
-                r#"(command "relation" (ident) @name)"#,
-            )
-            .unwrap(),
-            Query::new(
-                &tree_sitter_egglog::language(),
-                r#"(command "function" (ident) @name)"#,
-            )
-            .unwrap(),
-            Query::new(
-                &tree_sitter_egglog::language(),
-                r#"(command "let" (ident) @name)"#,
-            )
-            .unwrap(),
-            Query::new(
-                &tree_sitter_egglog::language(),
-                r#"(command "declare" (ident) @name)"#,
-            )
-            .unwrap(),
-        ];
-
-        queries
-            .iter()
-            .flat_map(|q| {
-                let mut cursor = QueryCursor::new();
-                cursor
-                    .matches(q, self.tree.root_node(), self.src.as_bytes())
-                    .map(|m| {
-                        m.captures[0]
-                            .node
-                            .utf8_text(self.src.as_bytes())
-                            .unwrap()
-                            .to_string()
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .collect()
+        self.query_names(IDENT_DEFINITIONS)
     }
 
     pub fn globals_all(&self) -> Vec<String> {
@@ -289,82 +263,42 @@ impl SrcTree {
         diagnostics
     }
 
-    pub fn definition(&self, ident: &str) -> Option<Node> {
+    pub fn definition(&self, ident: &str) -> Option<Node<'_>> {
         if ident.contains('"') || ident.contains('\\') {
             return None;
         }
 
-        let queries = &[
-            Query::new(
-                &tree_sitter_egglog::language(),
+        for pattern in TYPE_DEFINITIONS.iter().chain(IDENT_DEFINITIONS) {
+            // Wrap the pattern so the whole top-level command is captured as well.
+            let query = Query::new(
+                &tree_sitter::Language::new(tree_sitter_egglog::LANGUAGE),
                 &format!(
-                    r#"(command "datatype" (ident) @name (#eq? @name "{}")) @command"#,
+                    r#"((source_file ({}) @command) (#eq? @name "{}"))"#,
+                    pattern
+                        .strip_prefix('(')
+                        .and_then(|p| p.strip_suffix(')'))
+                        .unwrap(),
                     ident
                 ),
             )
-            .unwrap(),
-            Query::new(
-                &tree_sitter_egglog::language(),
-                &format!(
-                    r#"(command "datatype" (variant (ident) @name) (#eq? @name "{}")) @command"#,
-                    ident
-                ),
-            )
-            .unwrap(),
-            Query::new(
-                &tree_sitter_egglog::language(),
-                &format!(
-                    r#"(command "relation" (ident) @name (#eq? @name "{}")) @command"#,
-                    ident
-                ),
-            )
-            .unwrap(),
-            Query::new(
-                &tree_sitter_egglog::language(),
-                &format!(
-                    r#"(command "function" (ident) @name (#eq? @name "{}")) @command"#,
-                    ident
-                ),
-            )
-            .unwrap(),
-            Query::new(
-                &tree_sitter_egglog::language(),
-                &format!(
-                    r#"(command "let" (ident) @name (#eq? @name "{}")) @command"#,
-                    ident
-                ),
-            )
-            .unwrap(),
-            Query::new(
-                &tree_sitter_egglog::language(),
-                &format!(
-                    r#"(command "sort" (ident) @name (#eq? @name "{}")) @command"#,
-                    ident
-                ),
-            )
-            .unwrap(),
-            Query::new(
-                &tree_sitter_egglog::language(),
-                &format!(
-                    r#"(command "declare" (ident) @name (#eq? @name "{}")) @command"#,
-                    ident
-                ),
-            )
-            .unwrap(),
-        ];
+            .unwrap();
+            let command_index = query.capture_index_for_name("command").unwrap();
 
-        for query in queries {
             let mut cursor = QueryCursor::new();
-            let Some((capture, _)) = cursor
-                .captures(query, self.tree.root_node(), self.src.as_bytes())
-                .next()
-            else {
-                continue;
-            };
+            let found = cursor
+                .matches(&query, self.tree.root_node(), self.src.as_bytes())
+                .map_deref(|m| {
+                    m.captures()
+                        .iter()
+                        .find(|c| c.index == command_index)
+                        .map(|c| c.node)
+                })
+                .flatten()
+                .next();
 
-            let m = capture.captures[0].node;
-
-            return Some(m);
+            if found.is_some() {
+                return found;
+            }
         }
         None
     }
@@ -387,29 +321,41 @@ impl SrcTree {
         }
 
         const BUILTIN_TYPES: &[&str] = &[
-            // types
-            "Unit", "bool", "i64", "f64", "Map", "Rational", "String",
+            "Unit",
+            "bool",
+            "i64",
+            "f64",
+            "String",
+            "BigInt",
+            "BigRat",
+            "Map",
+            "Set",
+            "Vec",
+            "MultiSet",
+            "Pair",
+            "UnstableFn",
         ];
         const BUILTIN: &[&str] = &[
-            // functions
-            "map",
-            "rational",
             // Not a function but add here
             "=",
-            // Unit
+            // any sort
             "!=",
+            "value-eq",
+            "ordering-min",
+            "ordering-max",
             // bool
             "not",
             "and",
             "or",
             "xor",
             "=>",
-            // i64
+            // i64 / f64 / BigInt / BigRat
             "+",
             "-",
             "*",
             "/",
             "%",
+            "^",
             "&",
             "|",
             "<<",
@@ -427,31 +373,87 @@ impl SrcTree {
             "min",
             "max",
             "log2",
-            "to-f64",
-            "to-string",
-            // f64
+            "abs",
             "neg",
+            "pow",
+            "log",
+            "exp",
+            "sqrt",
+            "cbrt",
+            "floor",
+            "ceil",
+            "round",
+            "to-f64",
             "to-i64",
-            // map
-            "empty",
-            "insert",
-            "get",
-            "not-contains",
-            "contains",
+            "to-string",
+            // BigInt / BigRat
+            "bigint",
+            "bigrat",
+            "numer",
+            "denom",
+            "bits",
+            "not-Z",
+            "from-string",
+            // String
+            "count-matches",
+            "replace",
+            // Map
+            "map-empty",
+            "map-insert",
+            "map-get",
+            "map-contains",
+            "map-not-contains",
+            "map-remove",
+            "map-length",
+            "map-of",
+            // Set
+            "set-of",
+            "set-empty",
+            "set-insert",
+            "set-remove",
+            "set-get",
+            "set-contains",
+            "set-not-contains",
             "set-union",
             "set-diff",
             "set-intersect",
-            "map-remove",
-            // rational
-            "abs",
-            "pow",
-            "numer",
-            "denom",
-            "log",
-            "sqrt",
-            // string
-            "count-matches",
-            "replace",
+            "set-length",
+            // Vec
+            "vec-of",
+            "vec-empty",
+            "vec-append",
+            "vec-push",
+            "vec-pop",
+            "vec-get",
+            "vec-set",
+            "vec-remove",
+            "vec-length",
+            "vec-contains",
+            "vec-not-contains",
+            "vec-range",
+            "vec-union",
+            // MultiSet
+            "multiset-of",
+            "multiset-single",
+            "multiset-insert",
+            "multiset-remove",
+            "multiset-contains",
+            "multiset-not-contains",
+            "multiset-count",
+            "multiset-length",
+            "multiset-pick",
+            "multiset-pick-max",
+            "multiset-sum",
+            "multiset-subtract",
+            "multiset-intersection",
+            "multiset-reset-counts",
+            // Pair
+            "pair",
+            "pair-first",
+            "pair-second",
+            // UnstableFn
+            "unstable-fn",
+            "unstable-app",
         ];
 
         let root = self.tree.root_node();
@@ -464,37 +466,50 @@ impl SrcTree {
             }
         }
 
-        if node
-            .utf8_text(self.src.as_bytes())
-            .unwrap()
-            .starts_with(':')
-        {
+        let option = match node.kind() {
+            "attribute" => node.parent().filter(|p| p.kind() == "option"),
+            "option" => Some(node),
+            _ => None,
+        };
+
+        if let Some(option) = option {
             // Attributes
-            if let Some(command) = node.parent() {
-                if let Some(node) = command.child(1) {
-                    let command_name = node.utf8_text(self.src.as_bytes()).unwrap();
+            let Some(owner) = option.parent() else {
+                return Vec::new();
+            };
+            let owner_name = if owner.kind() == "variant" {
+                "variant"
+            } else {
+                owner
+                    .child(1)
+                    .and_then(|n| n.utf8_text(self.src.as_bytes()).ok())
+                    .unwrap_or("")
+            };
 
-                    let attrs: &[&str] = match command_name {
-                        "function" => &["cost", "unextractable", "on_merge", "no-merge", "merge", "default"],
-                        "rule" => &["ruleset", "name"],
-                        "rewrite" | "birewrite" => &["when", "ruleset"],
-                        "run" => &["until"],
-                        "query-extract" => &["variants"],
-                        _ => return Vec::new(),
-                    };
+            let attrs: &[&str] = match owner_name {
+                "function" => &["merge", "no-merge", "unextractable"],
+                "constructor" | "variant" => &["cost", "unextractable"],
+                "rule" => &["ruleset", "name", "naive", "unsafe-seminaive", "no-decomp"],
+                "rewrite" => &["when", "ruleset", "name", "subsume"],
+                "birewrite" => &["when", "ruleset", "name"],
+                "run" => &["until"],
+                "print-function" => &["file", "mode"],
+                "print-stats" => &["file"],
+                _ => return Vec::new(),
+            };
 
-                    return attrs
-                        .iter()
-                        .map(|a| CompletionItem {
-                            label: a.to_string(),
-                            kind: Some(CompletionItemKind::FIELD),
-                            ..Default::default()
-                        })
-                        .collect();
-                }
-            }
-            Vec::new()
-        } else if node.parent().map(|p| p.kind()) == Some("variant") || is_inner(node, "schema") {
+            attrs
+                .iter()
+                .map(|a| CompletionItem {
+                    label: a.to_string(),
+                    kind: Some(CompletionItemKind::FIELD),
+                    ..Default::default()
+                })
+                .collect()
+        } else if node.kind() == "type"
+            || node.parent().map(|p| p.kind()) == Some("variant")
+            || is_inner(node, "schema")
+        {
             // complete types
             let global_types = self.global_types();
 
@@ -524,38 +539,38 @@ impl SrcTree {
         } else if is_root_command(node) {
             // Completion keywords
             const KEYWORDS: &[&str] = &[
-                "set-option",
-                "datatype",
                 "sort",
+                "datatype",
+                "datatype*",
                 "function",
-                "declare",
+                "constructor",
                 "relation",
                 "ruleset",
+                "unstable-combined-ruleset",
                 "rule",
                 "rewrite",
                 "birewrite",
-                "let",
                 "run",
-                "simplify",
-                "calc",
-                "query-extract",
-                "check",
-                "check-proof",
                 "run-schedule",
-                "print-stats",
+                "extract",
+                "check",
+                "prove",
+                "prove-exists",
                 "push",
                 "pop",
+                "print-stats",
                 "print-function",
                 "print-size",
                 "input",
                 "output",
-                "fail",
                 "include",
+                "fail",
+                "let",
                 "set",
                 "delete",
+                "subsume",
                 "union",
                 "panic",
-                "extract",
             ];
 
             let globals = self.globals_all();
@@ -595,7 +610,7 @@ impl SrcTree {
 
     pub fn includes(&self) -> Vec<String> {
         let query = Query::new(
-            &tree_sitter_egglog::language(),
+            &tree_sitter::Language::new(tree_sitter_egglog::LANGUAGE),
             r#"(command "include" (string) @path)"#,
         )
         .unwrap();
@@ -603,8 +618,8 @@ impl SrcTree {
         let mut cursor = QueryCursor::new();
         cursor
             .captures(&query, self.tree.root_node(), self.src.as_bytes())
-            .map(|(capture, _)| {
-                capture.captures[0]
+            .map_deref(|(capture, _)| {
+                capture.captures()[0]
                     .node
                     .utf8_text(self.src.as_bytes())
                     .unwrap()
@@ -642,9 +657,117 @@ fn test_diagnostic() {
     assert!(has_error("(sort)"));
     assert!(!has_error("(sort X)"));
 
-    assert!(has_error("(declare)"));
-    assert!(has_error("(declare x)"));
-    assert!(!has_error("(declare x T)"));
+    assert!(has_error("(constructor)"));
+    assert!(has_error("(constructor x)"));
+    assert!(!has_error("(constructor x () T)"));
+    assert!(!has_error("(constructor x (i64) T :cost 3)"));
+
+    assert!(has_error("(prove-exists)"));
+    assert!(!has_error("(prove-exists Foo)"));
+}
+
+/// Every egglog program under the repository's `tests/` folder (copied from upstream
+/// egglog) must parse without errors.
+#[test]
+fn test_egglog_files_parse() {
+    fn collect(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                collect(&path, out);
+            } else if path.extension().is_some_and(|e| e == "egg") {
+                out.push(path);
+            }
+        }
+    }
+
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests");
+    let mut files = Vec::new();
+    collect(&dir, &mut files);
+    assert!(
+        !files.is_empty(),
+        "no .egg files found in {}",
+        dir.display()
+    );
+
+    let failures = files
+        .iter()
+        .filter_map(|path| {
+            let src_tree = SrcTree::new(std::fs::read_to_string(path).unwrap());
+            let diagnostics = src_tree.diagnostics();
+            (!diagnostics.is_empty()).then(|| {
+                format!(
+                    "{}: {}\n{}",
+                    path.display(),
+                    diagnostics
+                        .iter()
+                        .map(|d| format!(
+                            "{}:{} {}",
+                            d.range.start.line + 1,
+                            d.range.start.character + 1,
+                            d.message
+                        ))
+                        .collect::<Vec<_>>()
+                        .join("; "),
+                    src_tree.tree().root_node().to_sexp()
+                )
+            })
+        })
+        .collect::<Vec<_>>();
+
+    assert!(failures.is_empty(), "{}", failures.join("\n\n"));
+}
+
+#[test]
+fn test_definition() {
+    fn def(src: &str, ident: &str) -> Option<String> {
+        let src_tree = SrcTree::new(src.to_string());
+        src_tree
+            .definition(ident)
+            .map(|n| n.utf8_text(src.as_bytes()).unwrap().to_string())
+    }
+
+    let src = r#"(datatype Math (Num i64))
+(constructor Fib (i64) Math :cost 10)
+(function f (i64) i64 :no-merge)
+(relation edge (i64 i64))
+(ruleset rs)
+(unstable-combined-ruleset both rs)
+(datatype* (Bool (True)) (sort BoolVec (Vec Bool)))
+(let $x (Num 1))
+(rule ((edge a b)) ((let y (Num a))))"#;
+
+    assert_eq!(
+        def(src, "Math").as_deref(),
+        Some("(datatype Math (Num i64))")
+    );
+    assert_eq!(
+        def(src, "Num").as_deref(),
+        Some("(datatype Math (Num i64))")
+    );
+    assert_eq!(
+        def(src, "Fib").as_deref(),
+        Some("(constructor Fib (i64) Math :cost 10)")
+    );
+    assert_eq!(
+        def(src, "f").as_deref(),
+        Some("(function f (i64) i64 :no-merge)")
+    );
+    assert_eq!(
+        def(src, "edge").as_deref(),
+        Some("(relation edge (i64 i64))")
+    );
+    assert_eq!(def(src, "rs").as_deref(), Some("(ruleset rs)"));
+    assert_eq!(
+        def(src, "both").as_deref(),
+        Some("(unstable-combined-ruleset both rs)")
+    );
+    assert!(def(src, "Bool").is_some());
+    assert!(def(src, "True").is_some());
+    assert!(def(src, "BoolVec").is_some());
+    assert_eq!(def(src, "$x").as_deref(), Some("(let $x (Num 1))"));
+    // Rule-local bindings are not global definitions.
+    assert_eq!(def(src, "y"), None);
 }
 
 #[test]
@@ -667,7 +790,12 @@ fn test_completion() {
             .completion(pos)
             .into_iter()
             .find(|c| c.label == label)
-            .unwrap();
+            .unwrap_or_else(|| {
+                panic!(
+                    "{label:?} not offered at {pos:?} in {src:?}; tree: {}",
+                    src_tree.tree().root_node().to_sexp()
+                )
+            });
     }
     fn root_command(src: &str, pos: Point) {
         complete(src, pos, "run");
@@ -691,6 +819,28 @@ fn test_completion() {
     root_command("(let x 1)\n()", Point { row: 1, column: 1 });
     root_command("(let x 1)\n()\n(run 100)", Point { row: 1, column: 1 });
     complete("(run 100 :)", Point { row: 0, column: 10 }, "until");
+    complete("(run 100 :un)", Point { row: 0, column: 12 }, "until");
+    complete(
+        "(function f () i64 :)",
+        Point { row: 0, column: 20 },
+        "no-merge",
+    );
+    complete(
+        "(constructor C () T :)",
+        Point { row: 0, column: 21 },
+        "cost",
+    );
+    complete("(rule () () :)", Point { row: 0, column: 13 }, "naive");
+    complete("(rewrite a b :)", Point { row: 0, column: 14 }, "subsume");
+    complete(
+        "(datatype A (X :))",
+        Point { row: 0, column: 16 },
+        "unextractable",
+    );
+    complete_not("(rewrite a b :)", Point { row: 0, column: 14 }, "cost");
+    root_command("()", Point { row: 0, column: 1 });
+    complete("()", Point { row: 0, column: 1 }, "constructor");
+    complete_not("()", Point { row: 0, column: 1 }, "declare");
     complete("(datatype A (X ))", Point { row: 0, column: 14 }, "i64");
     complete(
         "(sort S)\n(datatype A (X ))",

@@ -1,0 +1,7 @@
+; Adapted from egglog tests/no_panic.rs (prove_exists_without_proofs_errors), following the
+; `prove` desugaring documented in egglog src/ast/desugar.rs. Requires `egglog --proofs`.
+(datatype M (Foo))
+(ruleset exists)
+(rule () ((Foo)) :ruleset exists :name "make_foo")
+(run exists 1)
+(prove-exists Foo)

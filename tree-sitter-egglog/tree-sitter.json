@@ -1,0 +1,29 @@
+{
+  "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
+  "grammars": [
+    {
+      "name": "egglog",
+      "camelcase": "Egglog",
+      "scope": "source.egglog",
+      "path": ".",
+      "file-types": ["egg"],
+      "highlights": "queries/highlights.scm"
+    }
+  ],
+  "metadata": {
+    "version": "0.0.1",
+    "license": "MIT",
+    "description": "egglog grammar for the tree-sitter parsing library",
+    "links": {
+      "repository": "https://github.com/hatoo/egglog-language-server"
+    }
+  },
+  "bindings": {
+    "c": true,
+    "go": true,
+    "node": true,
+    "python": true,
+    "rust": true,
+    "swift": true
+  }
+}

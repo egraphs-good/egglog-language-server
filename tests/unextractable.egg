@@ -1,0 +1,5 @@
+; Adapted from egglog tests/integration_test.rs (extract_best_returns_none_for_unextractable_roots)
+(datatype Math)
+(constructor visible () Math)
+(constructor hidden () Math :unextractable)
+(constructor internal () Math :internal-hidden)
