@@ -1,0 +1,136 @@
+================================================================================
+proofs/bind-prim-result
+================================================================================
+
+(relation Strings (String String))
+
+(Strings "hello" "world")
+
+(rule ((Strings a b)
+       (= res (+ a " " b)))
+      ((Strings "found" "hello world"))
+      :name "r1")
+
+(run 1)
+
+(prove (Strings "found" "hello world"))
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (lparen)
+    (type)
+    (ws)
+    (type)
+    (rparen)
+    (rparen))
+  (ws)
+  (command
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (string)))
+        (ws)
+        (expr
+          (literal
+            (string)))
+        (rparen))))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (lparen)
+    (fact
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (ident))
+        (ws)
+        (expr
+          (ident))
+        (rparen)))
+    (ws)
+    (fact
+      (lparen)
+      (ws)
+      (expr
+        (ident))
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (ws)
+          (expr
+            (ident))
+          (ws)
+          (expr
+            (literal
+              (string)))
+          (ws)
+          (expr
+            (ident))
+          (rparen)))
+      (rparen))
+    (rparen)
+    (ws)
+    (lparen)
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (string)))
+        (ws)
+        (expr
+          (literal
+            (string)))
+        (rparen)))
+    (rparen)
+    (ws)
+    (option
+      (attribute)
+      (ws)
+      (expr
+        (literal
+          (string))))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (unum)
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (fact
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (string)))
+        (ws)
+        (expr
+          (literal
+            (string)))
+        (rparen)))
+    (rparen))
+  (ws))

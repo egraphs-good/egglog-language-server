@@ -688,39 +688,19 @@ fn test_diagnostic() {
     assert!(!has_error("(prove-exists Foo)"));
 }
 
-/// Every egglog program under the repository's `tests/` folder (copied from upstream
-/// egglog) must parse without errors.
+/// Every egglog program in the tree-sitter corpus (copied from upstream egglog) must
+/// parse without errors.
 #[test]
 fn test_egglog_files_parse() {
-    fn collect(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                collect(&path, out);
-            } else if path.extension().is_some_and(|e| e == "egg") {
-                out.push(path);
-            }
-        }
-    }
-
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests");
-    let mut files = Vec::new();
-    collect(&dir, &mut files);
-    assert!(
-        !files.is_empty(),
-        "no .egg files found in {}",
-        dir.display()
-    );
-
-    let failures = files
-        .iter()
-        .filter_map(|path| {
-            let src_tree = SrcTree::new(std::fs::read_to_string(path).unwrap());
+    let failures = crate::corpus::programs()
+        .into_iter()
+        .filter_map(|(name, src)| {
+            let src_tree = SrcTree::new(src);
             let diagnostics = src_tree.diagnostics();
             (!diagnostics.is_empty()).then(|| {
                 format!(
                     "{}: {}\n{}",
-                    path.display(),
+                    name,
                     diagnostics
                         .iter()
                         .map(|d| format!(

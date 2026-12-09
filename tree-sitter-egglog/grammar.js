@@ -29,7 +29,7 @@ SOFTWARE.
 const list = ($, item) => seq($.lparen, repeat(item), $.rparen);
 const type = ($) => alias($.ident, $.type);
 
-module.exports = grammar({
+export default grammar({
   name: "egglog",
 
   extras: ($) => [$.comment, $.ws],

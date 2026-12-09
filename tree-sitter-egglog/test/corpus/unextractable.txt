@@ -1,0 +1,64 @@
+================================================================================
+unextractable
+================================================================================
+
+; Adapted from egglog tests/integration_test.rs (extract_best_returns_none_for_unextractable_roots)
+(datatype Math)
+(constructor visible () Math)
+(constructor hidden () Math :unextractable)
+(constructor internal () Math :internal-hidden)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (comment)
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (schema
+      (lparen)
+      (rparen)
+      (ws)
+      (type))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (schema
+      (lparen)
+      (rparen)
+      (ws)
+      (type))
+    (ws)
+    (option
+      (attribute))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (schema
+      (lparen)
+      (rparen)
+      (ws)
+      (type))
+    (ws)
+    (option
+      (attribute))
+    (rparen))
+  (ws))

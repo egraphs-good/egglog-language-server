@@ -10,6 +10,8 @@ use tower_lsp::{Client, LanguageServer, LspService, Server};
 use tree_sitter::Node;
 use tree_sitter_highlight::{Highlight, HighlightConfiguration, HighlightEvent, Highlighter};
 
+#[cfg(test)]
+mod corpus;
 mod position;
 mod src_tree;
 
@@ -658,25 +660,9 @@ mod semantic_token_tests {
     }
 
     #[test]
-    fn fixtures_stay_in_bounds() {
-        fn walk(dir: &std::path::Path, files: &mut Vec<std::path::PathBuf>) {
-            for entry in std::fs::read_dir(dir).unwrap() {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    walk(&path, files);
-                } else if path.extension().is_some_and(|e| e == "egg") {
-                    files.push(path);
-                }
-            }
-        }
-        let mut files = Vec::new();
-        walk(
-            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests"),
-            &mut files,
-        );
-        assert!(!files.is_empty());
-        for file in files {
-            tokens(&std::fs::read_to_string(&file).unwrap());
+    fn corpus_stays_in_bounds() {
+        for (_, src) in crate::corpus::programs() {
+            tokens(&src);
         }
     }
 }

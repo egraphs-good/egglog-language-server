@@ -1,0 +1,53 @@
+================================================================================
+string_quotes
+================================================================================
+
+(function f () String :no-merge)
+(input f "tests/string_quotes.csv")
+(check (= (f) "abc"))
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (schema
+      (lparen)
+      (rparen)
+      (ws)
+      (type))
+    (ws)
+    (option
+      (attribute))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (string)
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (fact
+      (lparen)
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (rparen)))
+      (ws)
+      (expr
+        (literal
+          (string)))
+      (rparen))
+    (rparen))
+  (ws))
