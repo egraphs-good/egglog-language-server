@@ -3,5 +3,5 @@
 # Added by cargo
 
 /target
-
+__pycache__/
 *.vsix
