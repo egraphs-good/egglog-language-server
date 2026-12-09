@@ -22,11 +22,13 @@ A language server and VScode extension for [egglog](https://github.com/egraphs-g
 
 ## Prerequisites
 
+- rust 1.90 or newer
 - cargo
+- egglog 3.0 or newer: `cargo install egglog`
 - `npm install -g @vscode/vsce`
 
-To fully functional this extension, you need to install `egglog` command on your $PATH.
-The grammar targets egglog 3.0 (`cargo install egglog`).
+To make this extension fully functional, you need to
+install the `egglog` command on your $PATH.
 
 ## Tests
 
