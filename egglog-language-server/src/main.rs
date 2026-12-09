@@ -79,6 +79,13 @@ fn desugar(src: &str) -> anyhow::Result<String> {
     Ok(String::from_utf8(output.stdout)?)
 }
 
+fn unique_marker(src: &str) -> String {
+    (0..)
+        .map(|i| format!("$__egglog_ls_marker{i}"))
+        .find(|m| !src.contains(m.as_str()))
+        .unwrap()
+}
+
 impl Backend {
     async fn on_change(&self, params: TextDocumentItem) {
         // TODO: Support incremental update
@@ -386,9 +393,6 @@ impl LanguageServer for Backend {
     }
 
     async fn hover(&self, params: HoverParams) -> Result<Option<Hover>> {
-        // Globals must start with `$` in egglog 3.0.
-        const MARKER: &str = "$__egglog_ls_marker";
-
         fn desugar_node(mut node: Node, src: &str) -> Option<String> {
             while node.kind() != "command" {
                 let Some(p) = node.parent() else {
@@ -398,8 +402,11 @@ impl LanguageServer for Backend {
                 node = p;
             }
 
+            // need to make sure marker is not present in source
+            let marker = unique_marker(src);
+
             let src = format!(
-                "{}\n(let {MARKER} 0)\n{}",
+                "{}\n(let {marker} 0)\n{}",
                 &src[..node.start_byte()],
                 &src[node.start_byte()..node.end_byte()]
             );
@@ -409,7 +416,7 @@ impl LanguageServer for Backend {
                 let lines = s.lines().collect::<Vec<_>>();
                 let start = lines
                     .iter()
-                    .rposition(|line| line.contains(MARKER))
+                    .rposition(|line| line.contains(&marker))
                     .map_or(0, |i| i + 1);
                 lines[start..].join("\n")
             })
@@ -568,4 +575,13 @@ fn test_highlights_query_loads() {
     )
     .unwrap();
     config.configure(TS_HIGHLIGHT_NAMES);
+}
+
+#[test]
+fn test_unique_marker_not_in_source() {
+    assert_eq!(unique_marker("(let $x 1)"), "$__egglog_ls_marker0");
+
+    let src = "(let $__egglog_ls_marker0 1)\n(let $y $__egglog_ls_marker1)";
+    let marker = unique_marker(src);
+    assert!(!src.contains(&marker));
 }
