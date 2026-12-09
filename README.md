@@ -28,7 +28,7 @@ A language server and VScode extension for [egglog](https://github.com/egraphs-g
 To make this extension fully functional, you need to
 install the `egglog` command on your $PATH.
 
-Additionally, this project uses tree-sitter ABI 15, so any use of the Python, Go, Node, or Rust bindings must ensure ABI 15 compatility.
+Additionally, this project uses tree-sitter ABI 15, so any use of the Python, Go, Node, or Rust bindings must ensure ABI 15 compatibility. The same is true for Vim/Neovim.
 
 ## Build
 
