@@ -30,19 +30,19 @@ The grammar targets egglog 3.0 (`cargo install egglog`).
 
 ## Tests
 
-`cargo test` parses every egglog program in [`tests/`](tests) (copied from
+`cargo test` parses every egglog program in [`tree-sitter-egglog/test/corpus/`](tree-sitter-egglog/test/corpus) (copied from
 [egglog's test suite](https://github.com/egraphs-good/egglog/tree/main/tests)) and fails on any parse error.
 Between them, these files use every egglog 3.0 command, action, schedule and option keyword.
 
 To run the tree-sitter parser on those files directly (needs the `tree-sitter` CLI):
 
 ```bash
-make -C tree-sitter-egglog parse-tests
+make -C tree-sitter-egglog test
 ```
 
-It prints a per-file error location and exits non-zero if any file fails to parse.
-You can also parse a single file and see its syntax tree with
-`cd tree-sitter-egglog && tree-sitter parse ../tests/map.egg`.
+It compares each program's syntax tree against the expected tree in the corpus, prints a diff for any that differ, and exits non-zero if any test fails.
+You can also run a single program's test with
+`cd tree-sitter-egglog && tree-sitter test --include map`.
 
 ## Build
 
