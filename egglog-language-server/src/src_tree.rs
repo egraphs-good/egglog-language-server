@@ -2,6 +2,8 @@ use streaming_iterator::StreamingIterator;
 use tower_lsp::lsp_types::*;
 use tree_sitter::{Node, Parser, Point, Query, QueryCursor, Tree, TreeCursor};
 
+use crate::position::LineIndex;
+
 /// Tree-sitter patterns for top-level commands that define a type. `@name` captures its name.
 const TYPE_DEFINITIONS: &[&str] = &[
     r#"(command "datatype" (ident) @name)"#,
@@ -27,6 +29,8 @@ pub struct SrcTree {
     src: String,
     // Must be always matched to `src`
     tree: Tree,
+    // Must be always matched to `src`
+    line_index: LineIndex,
 }
 
 impl SrcTree {
@@ -42,7 +46,36 @@ impl SrcTree {
             // Not possible
             .expect("Error parsing egglog source");
 
-        Self { src, tree }
+        let line_index = LineIndex::new(&src);
+
+        Self {
+            src,
+            tree,
+            line_index,
+        }
+    }
+
+    pub fn line_index(&self) -> &LineIndex {
+        &self.line_index
+    }
+
+    /// LSP position of byte `offset`.
+    pub fn lsp_position(&self, offset: usize) -> Position {
+        self.line_index.position(&self.src, offset)
+    }
+
+    /// LSP range covering `node`.
+    pub fn lsp_range(&self, node: Node) -> Range {
+        Range {
+            start: self.lsp_position(node.start_byte()),
+            end: self.lsp_position(node.end_byte()),
+        }
+    }
+
+    /// Tree-sitter point of an LSP position.
+    pub fn ts_point(&self, pos: Position) -> Point {
+        self.line_index
+            .point(self.line_index.offset(&self.src, pos))
     }
 
     pub fn src(&self) -> &str {
@@ -221,8 +254,6 @@ impl SrcTree {
             let n = cursor.node();
 
             if n.is_error() || n.is_missing() || n.kind() == "top_parens" {
-                let start = n.start_position();
-                let end = n.end_position();
                 let message = if n.has_error() && n.is_missing() {
                     n.to_sexp()
                         .trim_start_matches('(')
@@ -239,16 +270,7 @@ impl SrcTree {
                     )
                 };
                 diagnostics.push(Diagnostic {
-                    range: Range {
-                        start: Position {
-                            line: start.row as u32,
-                            character: start.column as u32,
-                        },
-                        end: Position {
-                            line: end.row as u32,
-                            character: end.column as u32,
-                        },
-                    },
+                    range: self.lsp_range(n),
                     severity: Some(DiagnosticSeverity::ERROR),
                     message,
                     ..Default::default()

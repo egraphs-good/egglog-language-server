@@ -4,7 +4,7 @@ description = "egglog grammar for the tree-sitter parsing library"
 version = "0.0.1"
 keywords = ["incremental", "parsing", "egglog"]
 categories = ["parsing", "text-editors"]
-repository = "https://github.com/tree-sitter/tree-sitter-egglog"
+repository = "https://github.com/egraphs-good/egglog-language-server"
 edition = "2021"
 license = "MIT"
 

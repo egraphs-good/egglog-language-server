@@ -15,7 +15,7 @@
     "license": "MIT",
     "description": "egglog grammar for the tree-sitter parsing library",
     "links": {
-      "repository": "https://github.com/hatoo/egglog-language-server"
+      "repository": "https://github.com/egraphs-good/egglog-language-server"
     }
   },
   "bindings": {

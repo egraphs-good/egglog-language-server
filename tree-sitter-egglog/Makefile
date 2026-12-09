@@ -83,8 +83,8 @@ $(LANGUAGE_NAME).pc: bindings/c/$(LANGUAGE_NAME).pc.in
 		-e 's|=$(PREFIX)|=$${prefix}|' \
 		-e 's|@PREFIX@|$(PREFIX)|' $< > $@
 
-$(PARSER): $(SRC_DIR)/grammar.json
-	$(TS) generate --no-bindings $^
+$(PARSER): grammar.js
+	$(TS) generate --abi 15 $<
 
 install: all
 	install -d '$(DESTDIR)$(INCLUDEDIR)'/tree_sitter '$(DESTDIR)$(PCLIBDIR)' '$(DESTDIR)$(LIBDIR)'
@@ -106,8 +106,8 @@ uninstall:
 clean:
 	$(RM) $(OBJS) $(LANGUAGE_NAME).pc lib$(LANGUAGE_NAME).a lib$(LANGUAGE_NAME).$(SOEXT)
 
-test:
-	$(TS) test
+test: parse-tests
+	cargo test --manifest-path ../Cargo.toml --workspace
 
 # Parse every egglog program in the repository's tests/ folder; fails on any parse error.
 # Run from the repository root with `make -C tree-sitter-egglog parse-tests`.
