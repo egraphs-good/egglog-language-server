@@ -1,0 +1,143 @@
+================================================================================
+numeric-idents
+================================================================================
+
+; Adapted from egglog src/ast/parse.rs (atom lexing: `2foo` is a symbol, not a number)
+(sort 2x)
+(constructor C () 2x)
+(extract (C))
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (comment)
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (schema
+      (lparen)
+      (rparen)
+      (ws)
+      (type))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (expr
+      (callexpr
+        (lparen)
+        (ident)
+        (rparen)))
+    (rparen))
+  (ws))
+
+================================================================================
+numeric-idents: ident, num and f64
+================================================================================
+
+(let a 2x)
+(let b 2)
+(let c 2e2)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (command
+    (action
+      (lparen)
+      (ws)
+      (ident)
+      (ws)
+      (expr
+        (ident))
+      (rparen)))
+  (ws)
+  (command
+    (action
+      (lparen)
+      (ws)
+      (ident)
+      (ws)
+      (expr
+        (literal
+          (num)))
+      (rparen)))
+  (ws)
+  (command
+    (action
+      (lparen)
+      (ws)
+      (ident)
+      (ws)
+      (expr
+        (literal
+          (f64)))
+      (rparen)))
+  (ws))
+
+================================================================================
+numeric-idents: edge cases
+================================================================================
+
+(let d -5x)
+(let e 0x10)
+(let f 1e)
+(let g .5)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (command
+    (action
+      (lparen)
+      (ws)
+      (ident)
+      (ws)
+      (expr
+        (ident))
+      (rparen)))
+  (ws)
+  (command
+    (action
+      (lparen)
+      (ws)
+      (ident)
+      (ws)
+      (expr
+        (ident))
+      (rparen)))
+  (ws)
+  (command
+    (action
+      (lparen)
+      (ws)
+      (ident)
+      (ws)
+      (expr
+        (ident))
+      (rparen)))
+  (ws)
+  (command
+    (action
+      (lparen)
+      (ws)
+      (ident)
+      (ws)
+      (expr
+        (literal
+          (f64)))
+      (rparen)))
+  (ws))

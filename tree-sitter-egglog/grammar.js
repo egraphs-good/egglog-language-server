@@ -27,7 +27,8 @@ SOFTWARE.
 */
 
 const list = ($, item) => seq($.lparen, repeat(item), $.rparen);
-const type = ($) => alias($.ident, $.type);
+const type = ($) =>
+  choice(alias($.ident, $.type), alias($._numeric_symbol, $.type));
 
 export default grammar({
   name: "egglog",
@@ -57,29 +58,29 @@ export default grammar({
         seq(
           $.lparen,
           "sort",
-          $.ident,
+          $._name,
           optional($.container_sort),
           repeat($.option),
           $.rparen
         ),
-        seq($.lparen, "datatype", $.ident, repeat($.variant), $.rparen),
+        seq($.lparen, "datatype", $._name, repeat($.variant), $.rparen),
         seq($.lparen, "datatype*", repeat($.subdatatype), $.rparen),
-        seq($.lparen, "function", $.ident, $.schema, repeat($.option), $.rparen),
+        seq($.lparen, "function", $._name, $.schema, repeat($.option), $.rparen),
         seq(
           $.lparen,
           "constructor",
-          $.ident,
+          $._name,
           $.schema,
           repeat($.option),
           $.rparen
         ),
-        seq($.lparen, "relation", $.ident, list($, type($)), $.rparen),
-        seq($.lparen, "ruleset", $.ident, $.rparen),
+        seq($.lparen, "relation", $._name, list($, type($)), $.rparen),
+        seq($.lparen, "ruleset", $._name, $.rparen),
         seq(
           $.lparen,
           "unstable-combined-ruleset",
-          field("name", $.ident),
-          repeat($.ident),
+          field("name", $._name),
+          repeat($._name),
           $.rparen
         ),
         seq(
@@ -95,7 +96,7 @@ export default grammar({
         seq(
           $.lparen,
           "run",
-          optional($.ident),
+          optional($._name),
           $.unum,
           repeat($.option),
           $.rparen
@@ -104,20 +105,20 @@ export default grammar({
         seq($.lparen, "extract", $.expr, optional($.expr), $.rparen),
         seq($.lparen, "check", repeat($.fact), $.rparen),
         seq($.lparen, "prove", repeat($.fact), $.rparen),
-        seq($.lparen, "prove-exists", $.ident, $.rparen),
+        seq($.lparen, "prove-exists", $._name, $.rparen),
         seq($.lparen, "push", optional($.unum), $.rparen),
         seq($.lparen, "pop", optional($.unum), $.rparen),
         seq($.lparen, "print-stats", repeat($.option), $.rparen),
         seq(
           $.lparen,
           "print-function",
-          $.ident,
+          $._name,
           optional($.unum),
           repeat($.option),
           $.rparen
         ),
-        seq($.lparen, "print-size", optional($.ident), $.rparen),
-        seq($.lparen, "input", $.ident, $.string, $.rparen),
+        seq($.lparen, "print-size", optional($._name), $.rparen),
+        seq($.lparen, "input", $._name, $.string, $.rparen),
         seq($.lparen, "output", $.string, repeat($.expr), $.rparen),
         seq($.lparen, "include", $.string, $.rparen),
         seq($.lparen, "fail", $.command, $.rparen),
@@ -138,8 +139,8 @@ export default grammar({
 
     subdatatype: ($) =>
       choice(
-        seq($.lparen, "sort", $.ident, $.container_sort, $.rparen),
-        seq($.lparen, $.ident, repeat($.variant), $.rparen)
+        seq($.lparen, "sort", $._name, $.container_sort, $.rparen),
+        seq($.lparen, $._name, repeat($.variant), $.rparen)
       ),
 
     schedule: ($) =>
@@ -147,13 +148,13 @@ export default grammar({
         seq($.lparen, "saturate", repeat($.schedule), $.rparen),
         seq($.lparen, "seq", repeat($.schedule), $.rparen),
         seq($.lparen, "repeat", $.unum, repeat($.schedule), $.rparen),
-        seq($.lparen, "run", optional($.ident), repeat($.option), $.rparen),
-        $.ident
+        seq($.lparen, "run", optional($._name), repeat($.option), $.rparen),
+        $._name
       ),
 
     action: ($) =>
       choice(
-        seq($.lparen, "let", $.ident, $.expr, $.rparen),
+        seq($.lparen, "let", $._name, $.expr, $.rparen),
         seq($.lparen, "set", $.callexpr, $.expr, $.rparen),
         seq($.lparen, "delete", $.callexpr, $.rparen),
         seq($.lparen, "subsume", $.callexpr, $.rparen),
@@ -167,14 +168,14 @@ export default grammar({
 
     schema: ($) => seq(list($, type($)), type($)),
 
-    expr: ($) => choice($.literal, $.ident, $.callexpr),
+    expr: ($) => choice($.literal, $._name, $.callexpr),
 
     literal: ($) => choice($.unit, $.bool, $.num, $.f64, $.string),
 
-    callexpr: ($) => seq($.lparen, $.ident, repeat($.expr), $.rparen),
+    callexpr: ($) => seq($.lparen, $._name, repeat($.expr), $.rparen),
 
     variant: ($) =>
-      seq($.lparen, $.ident, repeat(type($)), repeat($.option), $.rparen),
+      seq($.lparen, $._name, repeat(type($)), repeat($.option), $.rparen),
 
     unit: ($) => seq($.lparen, $.rparen),
     bool: ($) => choice("true", "false"),
@@ -193,8 +194,17 @@ export default grammar({
         )
       ),
     // Any atom that is not a number, string or option key. Matches egglog's
-    // s-expression lexer, so `$global`, `?var`, `vec-of`, `<=` etc. are all identifiers.
+    // s-expression lexer, so `$global`, `?var`, `vec-of`, `<=`, `2x` etc. are all identifiers.
+    // Used wherever a name is expected; both forms appear in the tree as `ident`.
+    _name: ($) => choice($.ident, alias($._numeric_symbol, $.ident)),
+    // Atoms that cannot start a number. This is the `word` token, so keywords are
+    // extracted from it, and error recovery reports a missing name as `(MISSING ident)`.
     ident: ($) => /[^\s();":0-9][^\s();"]*/,
+    // Atoms that start like a number (`2x`, `-5x`, `0x10`, `1e`). It needs a non-digit so a
+    // bare integer in a name-only slot like `(sort 2)` is still an error. It shares num/f64's
+    // precedence so the longest match wins; on a tie (`2`, `2e2`) num/f64 win because
+    // they are defined earlier. Like egglog: an atom that parses as a number is a number.
+    _numeric_symbol: ($) => token(prec(2, /[+-]?\.?[0-9]+[^\s();"0-9][^\s();"]*/)),
     string: ($) => token(seq('"', repeat(choice(/[^"\\]/, /\\./)), '"')),
   },
 });
