@@ -48,7 +48,7 @@ Additionally, this project uses tree-sitter ABI 15, so any use of the Python, Go
 
 ## Build
 
-After the first release, install [Egglog from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=egraphs-good.egglog-language).
+After the first release, install [Egglog from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=egraphs-good.egglog).
 Egglog versions before 3.0 can use the [legacy extension](https://marketplace.visualstudio.com/items?itemName=hatookov.egglog-language)
 while it remains available. To build a VSIX locally with Node.js 24:
 

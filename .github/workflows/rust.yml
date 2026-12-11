@@ -59,8 +59,7 @@ jobs:
         run: |
           npm ci
           npm test
-          version=$(node -p 'require("./package.json").version')
-          vsix="egglog-language-${version}.vsix"
+          vsix=$(node -p 'const { name, version } = require("./package.json"); name + "-" + version + ".vsix"')
           npx --yes @vscode/vsce@4.1.1 package --out "$vsix"
           echo "path=$vsix" >> "$GITHUB_OUTPUT"
       - name: Upload the verified VSIX
