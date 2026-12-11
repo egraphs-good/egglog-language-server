@@ -1,8 +1,41 @@
 # egglog language server
 
+[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code%20Marketplace-install-007ACC)](https://marketplace.visualstudio.com/items?itemName=egraphs-good.egglog)
+[![Open VSX](https://img.shields.io/badge/Open%20VSX-install-C160EF)](https://open-vsx.org/extension/egraphs-good/egglog)
+[![GitHub Releases](https://img.shields.io/github/v/release/egraphs-good/egglog-language-server?label=GitHub%20Releases)](https://github.com/egraphs-good/egglog-language-server/releases/latest)
+
 A language server and VS Code extension for [Egglog](https://github.com/egraphs-good/egglog)
 3.0+ and the [egglog-experimental](https://github.com/egraphs-good/egglog-experimental)
 syntax.
+
+## Install
+
+- **VS Code** — install from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=egraphs-good.egglog),
+  run `ext install egraphs-good.egglog` in Quick Open, or run
+  `code --install-extension egraphs-good.egglog`.
+- **VSCodium, Cursor, Windsurf, and other Open VSX editors** — find [Egglog on Open VSX](https://open-vsx.org/extension/egraphs-good/egglog)
+  and search for `egraphs-good.egglog` in your editor’s Extensions view.
+  With the editor’s CLI installed, you can also run
+  `codium --install-extension egraphs-good.egglog` or `cursor --install-extension egraphs-good.egglog`.
+- **Install a VSIX manually** — download `egglog-<version>.vsix` from
+  [GitHub Releases](https://github.com/egraphs-good/egglog-language-server/releases/latest).
+  Use **Extensions: Install from VSIX…** in your editor, or run
+  `code --install-extension ./egglog-<version>.vsix` in VS Code with the actual filename.
+
+The extension uses Cargo to build the language server on first opening an `.egg` file.
+On the editor host, install the stable Rust toolchain (1.90 or newer) and Cargo
+through [rustup](https://rustup.rs/), and have a C compiler available.
+For Egglog versions before 3.0, use the [legacy VS Code extension](https://marketplace.visualstudio.com/items?itemName=hatookov.egglog-language)
+while it remains available.
+
+### Standalone language server
+
+For editors with an LSP client such as Neovim, Helix, or Zed, install the binary
+and configure the editor to launch `egglog-language-server` for `.egg` files.
+
+```sh
+cargo install --git https://github.com/egraphs-good/egglog-language-server --locked egglog-language-server
+```
 
 ## Features
 
@@ -20,11 +53,9 @@ syntax.
     - [x] Global variables
 - [x] GOTO Definition
 
-## Prerequisites
+## Egglog CLI
 
-- rust 1.90 or newer
-- cargo
-- For CLI commands, Egglog 3.0 or newer (install core with `cargo install egglog`) or `egglog-experimental`
+For CLI commands, install Egglog 3.0 or newer (`cargo install egglog`) or `egglog-experimental`.
 
 With `egglog.executablePath` empty (Auto), the extension looks for
 `egglog-experimental` first, then `egglog` on the VS Code host's `PATH`.
@@ -48,9 +79,7 @@ Additionally, this project uses tree-sitter ABI 15, so any use of the Python, Go
 
 ## Build
 
-After the first release, install [Egglog from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=egraphs-good.egglog).
-Egglog versions before 3.0 can use the [legacy extension](https://marketplace.visualstudio.com/items?itemName=hatookov.egglog-language)
-while it remains available. To build a VSIX locally with Node.js 24:
+To build a VSIX locally with Node.js 24:
 
 ```bash
 npm ci
@@ -74,10 +103,6 @@ make -C tree-sitter-egglog test
 It compares each program's syntax tree against the expected tree in the corpus, prints a diff for any that differ, and exits non-zero if any test fails.
 You can also run a single program's test with
 `cd tree-sitter-egglog && tree-sitter test --include map`.
-
-### Note
-
-Language server will be compiled at first time you open an egglog file. It may take a while.
 
 ## License
 

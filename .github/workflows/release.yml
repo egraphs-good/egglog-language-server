@@ -69,21 +69,16 @@ jobs:
   open-vsx:
     needs: verify-and-package
     runs-on: ubuntu-latest
-    env:
-      OVSX_PAT: ${{ secrets.OVSX_PAT }}
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/setup-node@v4
-        if: env.OVSX_PAT != ''
         with:
           node-version: 24
       - uses: actions/download-artifact@v4
-        if: env.OVSX_PAT != ''
         with:
           name: egglog-vsix
           path: dist
       - name: Publish to Open VSX
-        if: env.OVSX_PAT != ''
-        run: npx --yes ovsx@1.5.0 publish dist/*.vsix
-      - name: Report skipped publication
-        if: env.OVSX_PAT == ''
-        run: echo "OVSX_PAT is unset. Skipping Open VSX."
+        run: npx --yes ovsx@1.5.0 publish --trusted-publishing dist/*.vsix
