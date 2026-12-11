@@ -39,9 +39,9 @@
             "properties": {
                 "egglog.executablePath": {
                     "type": "string",
-                    "default": "egglog",
+                    "default": "",
                     "scope": "machine-overridable",
-                    "description": "Egglog executable name on PATH (such as egglog-experimental) or an absolute path. Reload the window after changing this setting or granting Workspace Trust to update hover desugaring."
+                    "description": "Egglog executable name on PATH or an absolute path. Leave empty to use egglog-experimental if available, then egglog."
                 }
             }
         },
@@ -92,6 +92,9 @@
                 "when": "editorLangId == 'egglog'"
             }
         ]
+    },
+    "scripts": {
+        "test": "node --test test/executable.test.js test/extension.test.js"
     },
     "dependencies": {
         "vscode-languageclient": "^8.1.0"

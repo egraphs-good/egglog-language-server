@@ -24,13 +24,25 @@ syntax.
 
 - rust 1.90 or newer
 - cargo
-- egglog 3.0 or newer: `cargo install egglog`
+- For CLI commands, Egglog 3.0 or newer (install core with `cargo install egglog`) or `egglog-experimental`
 
-The extension uses `egglog` from `PATH` by default. To run an experimental or
-custom build, set `egglog.executablePath` to `egglog-experimental` or an absolute
-path. Reload the VS Code window after changing the setting or trusting a
-workspace so hover picks up the change. Run, Desugar, Dot preview, and hover desugaring require a trusted
-workspace. Syntax diagnostics and editor navigation also work in Restricted Mode.
+With `egglog.executablePath` empty (Auto), the extension looks for
+`egglog-experimental` first, then `egglog` on the VS Code host's `PATH`.
+Set it explicitly to a binary name on `PATH` or an absolute path to override
+Auto. The status bar shows the active executable when an Egglog file is
+focused. Click it to open the setting. Changes to the setting or Workspace
+Trust apply without reloading the window.
+
+Run, Desugar, Dot Preview, and hover desugaring require a trusted workspace.
+Syntax highlighting, diagnostics, completion, formatting, and navigation
+work in Restricted Mode and without an Egglog executable. On Windows, select
+a native `.exe`; hover desugaring currently requires `/dev/stdin` and is
+unavailable there.
+
+Standalone LSP clients use `egglog` by default. Pass
+`initializationOptions: { executablePath: "egglog-experimental" }` to select
+the experimental executable, or set `enableDesugar: false` to disable hover
+desugaring.
 
 Additionally, this project uses tree-sitter ABI 15, so any use of the Python, Go, Node, or Rust bindings must ensure ABI 15 compatibility. The same is true for Vim/Neovim.
 

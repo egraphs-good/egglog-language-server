@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::path::Path;
 use std::process::Stdio;
 use std::sync::RwLock;
 
@@ -47,8 +48,25 @@ const TS_HIGHLIGHT_NAMES: &[&str] = &[
 struct Backend {
     client: Client,
     workspace: RwLock<Option<Url>>,
-    desugar_executable: RwLock<Option<String>>,
+    desugar_config: RwLock<DesugarConfig>,
     document_map: DashMap<Url, SrcTree>,
+}
+
+#[derive(Debug, Default)]
+struct DesugarConfig {
+    managed: bool,
+    executable: Option<String>,
+}
+
+fn managed_desugar_executable(settings: &LSPAny) -> Option<String> {
+    // The client resolves the executable and authorizes its use.
+    if settings.get("enableDesugar")?.as_bool()? {
+        let path = settings.get("executablePath")?.as_str()?;
+        if Path::new(path).is_absolute() && !path.contains('\0') {
+            return Some(path.to_owned());
+        }
+    }
+    None
 }
 
 struct TextDocumentItem {
@@ -184,7 +202,7 @@ impl Backend {
         Self {
             client,
             workspace: RwLock::new(None),
-            desugar_executable: RwLock::new(None),
+            desugar_config: RwLock::new(DesugarConfig::default()),
             document_map: DashMap::new(),
         }
     }
@@ -255,16 +273,27 @@ impl Backend {
 impl LanguageServer for Backend {
     async fn initialize(&self, params: InitializeParams) -> Result<InitializeResult> {
         let options = params.initialization_options.as_ref();
-        let enable_desugar = options
-            .and_then(|options| options.get("enableDesugar")?.as_bool())
-            .unwrap_or(true);
-        *self.desugar_executable.write().unwrap() = enable_desugar.then(|| {
-            options
-                .and_then(|options| options.get("executablePath")?.as_str())
-                .filter(|path| !path.is_empty())
-                .unwrap_or("egglog")
-                .to_owned()
-        });
+        *self.desugar_config.write().unwrap() =
+            if let Some(settings) = options.and_then(|options| options.get("egglog")) {
+                DesugarConfig {
+                    managed: true,
+                    executable: managed_desugar_executable(settings),
+                }
+            } else {
+                let enable_desugar = options
+                    .and_then(|options| options.get("enableDesugar")?.as_bool())
+                    .unwrap_or(true);
+                DesugarConfig {
+                    managed: false,
+                    executable: enable_desugar.then(|| {
+                        options
+                            .and_then(|options| options.get("executablePath")?.as_str())
+                            .filter(|path| !path.is_empty())
+                            .unwrap_or("egglog")
+                            .to_owned()
+                    }),
+                }
+            };
 
         *self.workspace.write().unwrap() = params
             .workspace_folders
@@ -332,6 +361,16 @@ impl LanguageServer for Backend {
         self.client
             .log_message(MessageType::INFO, "server initialized!")
             .await;
+    }
+
+    async fn did_change_configuration(&self, params: DidChangeConfigurationParams) {
+        let mut config = self.desugar_config.write().unwrap();
+        if config.managed {
+            config.executable = params
+                .settings
+                .get("egglog")
+                .and_then(managed_desugar_executable);
+        }
     }
 
     async fn shutdown(&self) -> Result<()> {
@@ -478,7 +517,7 @@ impl LanguageServer for Backend {
 
         let mut markdown = String::new();
 
-        let executable = self.desugar_executable.read().unwrap().clone();
+        let executable = self.desugar_config.read().unwrap().executable.clone();
         let desugar_result = executable
             .as_deref()
             .and_then(|executable| desugar_node(executable, node, src_tree.src()));
@@ -582,7 +621,15 @@ async fn main() {
 }
 
 #[tokio::test]
-async fn initialize_desugar_options() {
+async fn standalone_desugar_options_ignore_workspace_settings() {
+    let mut settings: LSPAny = r#"{"egglog":{"executablePath":null,"enableDesugar":true}}"#
+        .parse()
+        .unwrap();
+    settings["egglog"]["executablePath"] = std::env::temp_dir()
+        .join("custom egglog")
+        .to_str()
+        .unwrap()
+        .into();
     for (options, expected) in [
         (None, Some("egglog")),
         (
@@ -612,10 +659,136 @@ async fn initialize_desugar_options() {
             .await
             .unwrap();
         assert_eq!(
-            backend.desugar_executable.read().unwrap().as_deref(),
+            backend.desugar_config.read().unwrap().executable.as_deref(),
             expected
         );
+        for settings in [LSPAny::Null, settings.clone()] {
+            backend
+                .did_change_configuration(DidChangeConfigurationParams { settings })
+                .await;
+            assert_eq!(
+                backend.desugar_config.read().unwrap().executable.as_deref(),
+                expected
+            );
+        }
     }
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn managed_desugar_follows_configuration_on_open_document() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let temp_dir =
+        std::env::temp_dir().join(format!("egglog-config-{}-{nonce}", std::process::id()));
+    std::fs::create_dir(&temp_dir).unwrap();
+    let [first, second] = ["first binary", "second binary"].map(|name| {
+        let path = temp_dir.join(name);
+        std::fs::write(
+            &path,
+            format!("#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '{name}'\n"),
+        )
+        .unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        path
+    });
+    let settings = |path: &Path, enabled: bool| {
+        let mut settings: LSPAny = r#"{"egglog":{}}"#.parse().unwrap();
+        settings["egglog"]["executablePath"] = path.to_str().unwrap().into();
+        settings["egglog"]["enableDesugar"] = enabled.into();
+        settings
+    };
+
+    let (service, _) = LspService::new(Backend::new);
+    let backend = service.inner();
+    backend
+        .initialize(InitializeParams {
+            initialization_options: Some(settings(&first, false)),
+            ..InitializeParams::default()
+        })
+        .await
+        .unwrap();
+    let uri = Url::from_file_path(temp_dir.join("document.egg")).unwrap();
+    backend
+        .did_open(DidOpenTextDocumentParams {
+            text_document: tower_lsp::lsp_types::TextDocumentItem::new(
+                uri.clone(),
+                "egglog".into(),
+                1,
+                "(let $x 1)\n(check (= $x 1))".into(),
+            ),
+        })
+        .await;
+    let check_hover = async |expected: Option<&str>| {
+        let hover = backend
+            .hover(HoverParams {
+                text_document_position_params: TextDocumentPositionParams::new(
+                    TextDocumentIdentifier::new(uri.clone()),
+                    Position::new(1, 11),
+                ),
+                work_done_progress_params: Default::default(),
+            })
+            .await
+            .unwrap()
+            .unwrap();
+        let HoverContents::Scalar(MarkedString::String(markdown)) = hover.contents else {
+            panic!("expected Markdown hover content");
+        };
+        assert!(markdown.contains("#### Definition\n\n```egglog\n(let $x 1)"));
+        let desugared = markdown
+            .split_once("#### Desugar\n\n```egglog\n")
+            .map(|(_, code)| code.strip_suffix("\n```").unwrap());
+        assert_eq!(desugared, expected);
+        assert_eq!(
+            backend.desugar_config.read().unwrap().executable.is_some(),
+            expected.is_some()
+        );
+    };
+
+    check_hover(None).await;
+    for (settings, expected) in [
+        (settings(&first, true), Some("first binary")),
+        (settings(&second, true), Some("second binary")),
+        (settings(&second, false), None),
+        (settings(&first, true), Some("first binary")),
+        (r#"{"egglog":null}"#.parse().unwrap(), None),
+        (settings(&first, true), Some("first binary")),
+        (r#"{}"#.parse().unwrap(), None),
+        (settings(&first, true), Some("first binary")),
+        (settings(Path::new("./egglog"), true), None),
+        (settings(&second, true), Some("second binary")),
+    ] {
+        backend
+            .did_change_configuration(DidChangeConfigurationParams { settings })
+            .await;
+        check_hover(expected).await;
+    }
+    std::fs::remove_dir_all(temp_dir).unwrap();
+}
+
+#[tokio::test]
+async fn malformed_managed_startup_does_not_use_standalone_options() {
+    let (service, _) = LspService::new(Backend::new);
+    let backend = service.inner();
+    backend
+        .initialize(InitializeParams {
+            initialization_options: Some(
+                r#"{"egglog":null,"executablePath":"egglog-experimental"}"#
+                    .parse()
+                    .unwrap(),
+            ),
+            ..InitializeParams::default()
+        })
+        .await
+        .unwrap();
+    let config = backend.desugar_config.read().unwrap();
+    assert!(config.managed);
+    assert!(config.executable.is_none());
 }
 
 #[cfg(unix)]
