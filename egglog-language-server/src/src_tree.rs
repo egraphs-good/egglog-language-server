@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use streaming_iterator::StreamingIterator;
 use tower_lsp::lsp_types::*;
 use tree_sitter::{Node, Parser, Point, Query, QueryCursor, Tree, TreeCursor};
@@ -19,6 +21,8 @@ const IDENT_DEFINITIONS: &[&str] = &[
     r#"(command "relation" (ident) @name)"#,
     r#"(command "function" (ident) @name)"#,
     r#"(command "constructor" (ident) @name)"#,
+    r#"(command "primitive" (ident) @name)"#,
+    r#"(command "let-scheduler" (ident) @name)"#,
     r#"(command . (action "let" (ident) @name))"#,
     r#"(command "ruleset" (ident) @name)"#,
     r#"(command "unstable-combined-ruleset" name: (ident) @name)"#,
@@ -86,27 +90,47 @@ impl SrcTree {
         &self.tree
     }
 
-    fn query_names(&self, patterns: &[&str]) -> Vec<String> {
+    fn declarations<'a>(&'a self, patterns: &[&str]) -> Vec<(Node<'a>, Node<'a>)> {
+        // Only root commands and the explicit bodies of wrappers share global
+        // scope. Walk this scope once; Node::parent would rescan root siblings
+        // for every declaration.
+        let root = self.tree.root_node();
+        let mut cursor = root.walk();
+        let mut pending = root
+            .named_children(&mut cursor)
+            .filter(|node| node.kind() == "command")
+            .collect::<Vec<_>>();
+        let mut global_commands = HashSet::with_capacity(pending.len());
+        while let Some(command) = pending.pop() {
+            global_commands.insert(command.id());
+            pending.extend(command.children_by_field_name("body", &mut cursor));
+        }
+
+        let language = tree_sitter::Language::new(tree_sitter_egglog::LANGUAGE);
         patterns
             .iter()
             .flat_map(|pattern| {
-                let query = Query::new(
-                    &tree_sitter::Language::new(tree_sitter_egglog::LANGUAGE),
-                    pattern,
-                )
-                .unwrap();
+                let query = Query::new(&language, &format!("{pattern} @command")).unwrap();
+                let name_index = query.capture_index_for_name("name").unwrap();
+                let command_index = query.capture_index_for_name("command").unwrap();
                 let mut cursor = QueryCursor::new();
                 cursor
-                    .matches(&query, self.tree.root_node(), self.src.as_bytes())
-                    .map_deref(|m| {
-                        m.captures()[0]
-                            .node
-                            .utf8_text(self.src.as_bytes())
-                            .unwrap()
-                            .to_string()
+                    .matches(&query, root, self.src.as_bytes())
+                    .filter_map_deref(|m| {
+                        let name = m.captures().iter().find(|c| c.index == name_index)?.node;
+                        let command = m.captures().iter().find(|c| c.index == command_index)?.node;
+                        (!name.is_missing() && global_commands.contains(&command.id()))
+                            .then_some((name, command))
                     })
                     .collect::<Vec<_>>()
             })
+            .collect()
+    }
+
+    fn query_names(&self, patterns: &[&str]) -> Vec<String> {
+        self.declarations(patterns)
+            .into_iter()
+            .map(|(name, _)| name.utf8_text(self.src.as_bytes()).unwrap().to_string())
             .collect()
     }
 
@@ -286,43 +310,12 @@ impl SrcTree {
     }
 
     pub fn definition(&self, ident: &str) -> Option<Node<'_>> {
-        if ident.contains('"') || ident.contains('\\') {
-            return None;
-        }
-
-        for pattern in TYPE_DEFINITIONS.iter().chain(IDENT_DEFINITIONS) {
-            // Wrap the pattern so the whole top-level command is captured as well.
-            let query = Query::new(
-                &tree_sitter::Language::new(tree_sitter_egglog::LANGUAGE),
-                &format!(
-                    r#"((source_file ({}) @command) (#eq? @name "{}"))"#,
-                    pattern
-                        .strip_prefix('(')
-                        .and_then(|p| p.strip_suffix(')'))
-                        .unwrap(),
-                    ident
-                ),
-            )
-            .unwrap();
-            let command_index = query.capture_index_for_name("command").unwrap();
-
-            let mut cursor = QueryCursor::new();
-            let found = cursor
-                .matches(&query, self.tree.root_node(), self.src.as_bytes())
-                .map_deref(|m| {
-                    m.captures()
-                        .iter()
-                        .find(|c| c.index == command_index)
-                        .map(|c| c.node)
-                })
-                .flatten()
-                .next();
-
-            if found.is_some() {
-                return found;
-            }
-        }
-        None
+        [TYPE_DEFINITIONS, IDENT_DEFINITIONS]
+            .into_iter()
+            .flat_map(|patterns| self.declarations(patterns))
+            .find_map(|(name, command)| {
+                (name.utf8_text(self.src.as_bytes()).unwrap() == ident).then_some(command)
+            })
     }
 
     pub fn completion(&self, pos: Point) -> Vec<CompletionItem> {
@@ -356,6 +349,9 @@ impl SrcTree {
             "MultiSet",
             "Pair",
             "UnstableFn",
+            // egglog-experimental
+            "Rational",
+            "Maybe",
         ];
         const BUILTIN: &[&str] = &[
             // Not a function but add here
@@ -476,6 +472,21 @@ impl SrcTree {
             // UnstableFn
             "unstable-fn",
             "unstable-app",
+            // egglog-experimental
+            "rational",
+            "get-size!",
+            "get-node-size!",
+            "maybe-none",
+            "maybe-some",
+            "maybe-unwrap",
+            "maybe-unwrap-or",
+            "unstable-catch",
+            "unstable-maybe-match",
+            "map-fold-kv",
+            "f64-is-finite",
+            "unstable-subst",
+            "unstable-fresh!",
+            "back-off",
         ];
 
         let root = self.tree.root_node();
@@ -502,21 +513,26 @@ impl SrcTree {
             let owner_name = if owner.kind() == "variant" {
                 "variant"
             } else {
-                owner
-                    .child(1)
-                    .and_then(|n| n.utf8_text(self.src.as_bytes()).ok())
+                let mut cursor = owner.walk();
+                let head = owner.children(&mut cursor).filter(|n| !n.is_extra()).nth(1);
+                head.and_then(|n| n.utf8_text(self.src.as_bytes()).ok())
                     .unwrap_or("")
             };
 
             let attrs: &[&str] = match owner_name {
                 "function" => &["merge", "no-merge", "unextractable"],
-                "constructor" | "variant" => &["cost", "unextractable"],
+                "constructor" | "variant" => &["cost", "unextractable", "regions"],
                 "rule" => &["ruleset", "name", "naive", "unsafe-seminaive", "no-decomp"],
                 "rewrite" => &["when", "ruleset", "name", "subsume"],
                 "birewrite" => &["when", "ruleset", "name"],
-                "run" => &["until"],
-                "print-function" => &["file", "mode"],
+                "run" | "run-with" => &["until"],
+                "extract" => &["extractor", "include-subsumed"],
+                "print-function" => &["file", "mode", "extractor", "include-subsumed"],
                 "print-stats" => &["file"],
+                "multi-extract" => &["dag", "extractor"],
+                "keep-best" => &["extractor"],
+                "unstable-fresh!" => &["cost", "unextractable"],
+                "back-off" => &["match-limit", "ban-length", "node-limit"],
                 _ => return Vec::new(),
             };
 
@@ -531,6 +547,7 @@ impl SrcTree {
         } else if node.kind() == "type"
             || node.parent().map(|p| p.kind()) == Some("variant")
             || is_inner(node, "schema")
+            || is_inner(node, "primitive_inputs")
         {
             // complete types
             let global_types = self.global_types();
@@ -545,7 +562,12 @@ impl SrcTree {
                     ..Default::default()
                 })
                 .collect()
-        } else if node.prev_sibling().is_some() {
+        } else if node.prev_sibling().is_some()
+            && !(node.kind() == "ident"
+                && node
+                    .parent()
+                    .is_some_and(|parent| parent.kind() == "scheduler_expr"))
+        {
             // Triggered by space
             // Completion global variables
             let globals = self.globals_all();
@@ -593,11 +615,55 @@ impl SrcTree {
                 "subsume",
                 "union",
                 "panic",
+                // egglog-experimental
+                "for",
+                "with-ruleset",
+                "with-dynamic-cost",
+                "let-scheduler",
+                "multi-extract",
+                "keep-best",
+                "print-table-stats",
+                "primitive",
+                "effsafe-regions",
+                "set-cost",
+                "set-effectful",
+                "unstable-fresh!",
             ];
+            const SCHEDULE_KEYWORDS: &[&str] = &[
+                "saturate",
+                "seq",
+                "repeat",
+                "run",
+                "run-schedule",
+                "print-size",
+                "print-function",
+                "extract",
+                "push",
+                "pop",
+                "union",
+                "set",
+                "delete",
+                "subsume",
+                "panic",
+                // egglog-experimental
+                "let-scheduler",
+                "run-with",
+                "eval",
+                "multi-extract",
+                "keep-best",
+                "print-table-stats",
+                "primitive",
+                "effsafe-regions",
+            ];
+            let keywords = if is_inner(node, "schedule") {
+                SCHEDULE_KEYWORDS
+            } else {
+                KEYWORDS
+            };
 
             let globals = self.globals_all();
 
-            KEYWORDS
+            keywords
                 .iter()
                 .map(|k| CompletionItem {
                     label: k.to_string(),
@@ -773,6 +839,61 @@ fn test_definition() {
 }
 
 #[test]
+fn experimental_declarations() {
+    let src = r#"(with-ruleset custom
+  (with-dynamic-cost
+    (datatype* (Expr (Num i64)))
+    (constructor Add (Expr Expr) Expr :cost 10)))
+(primitive bump i64 i64 (+ _0 1))
+(let-scheduler persistent (back-off))
+(run-schedule (let-scheduler local (back-off)))
+(fail (with-dynamic-cost (datatype Hidden (Bad))))"#;
+    let src_tree = SrcTree::new(src.to_string());
+    assert!(src_tree.diagnostics().is_empty());
+
+    assert_eq!(src_tree.global_types(), ["Expr"]);
+    assert_eq!(
+        src_tree.global_idents(),
+        ["Num", "Add", "bump", "persistent"]
+    );
+    for (name, command) in [
+        ("Expr", "(datatype* (Expr (Num i64)))"),
+        ("Num", "(datatype* (Expr (Num i64)))"),
+        ("Add", "(constructor Add (Expr Expr) Expr :cost 10)"),
+        ("bump", "(primitive bump i64 i64 (+ _0 1))"),
+        ("persistent", "(let-scheduler persistent (back-off))"),
+    ] {
+        let declaration = src_tree.definition(name).unwrap();
+        assert_eq!(declaration.utf8_text(src.as_bytes()).unwrap(), command);
+    }
+    assert!(src_tree.definition("local").is_none());
+    assert!(src_tree.definition("Hidden").is_none());
+}
+
+#[test]
+fn experimental_highlights() {
+    let src = "(primitive bump i64 i64 (+ _0 1)) (let-scheduler s (back-off :match-limit 2))";
+    let src_tree = SrcTree::new(src.to_string());
+    let mut column = 0;
+    let highlights = crate::semantic_tokens(&src_tree)
+        .unwrap()
+        .into_iter()
+        .map(|token| {
+            column += token.delta_start as usize;
+            (
+                &src[column..column + token.length as usize],
+                &crate::LSP_LEGEND_TYPE[token.token_type as usize],
+            )
+        })
+        .collect::<Vec<_>>();
+    assert!(highlights.contains(&("primitive", &SemanticTokenType::KEYWORD)));
+    assert!(highlights.contains(&("bump", &SemanticTokenType::FUNCTION)));
+    assert!(highlights.contains(&("s", &SemanticTokenType::VARIABLE)));
+    assert!(highlights.contains(&("back-off", &SemanticTokenType::FUNCTION)));
+    assert!(highlights.contains(&(":match-limit", &SemanticTokenType::DECORATOR)));
+}
+
+#[test]
 fn test_format() {
     fn format(src: &str) -> String {
         let src_tree = SrcTree::new(src.to_string());
@@ -851,4 +972,29 @@ fn test_completion() {
     );
     complete_not("(function A ())", Point { row: 0, column: 13 }, "+");
     not_complete("(function )", Point { row: 0, column: 10 });
+
+    for (src, label) in [
+        ("(|)", "with-dynamic-cost"),
+        ("(with-dynamic-cost (|))", "constructor"),
+        ("(run-schedule (|))", "run-with"),
+        ("(run-schedule (|))", "eval"),
+        ("(constructor C () T :|)", "regions"),
+        ("(datatype T (C :|))", "regions"),
+        ("(extract a :|)", "extractor"),
+        ("(print-function C :|)", "include-subsumed"),
+        ("(multi-extract 2 :|)", "dag"),
+        ("(multi-extract 2 :extractor|)", "extractor"),
+        ("(keep-best \"C\" :|)", "extractor"),
+        ("(let a (unstable-fresh! T :|))", "unextractable"),
+        ("(run-schedule (run-with s :|))", "until"),
+        ("(let-scheduler s (  back-off :|))", "node-limit"),
+        ("(let-scheduler s (back|))", "back-off"),
+        ("(primitive f (|) i64 0)", "Maybe"),
+        ("(primitive f (|) i64 0)", "Rational"),
+        ("(let a (|))", "maybe-none"),
+        ("(let a (|))", "unstable-fresh!"),
+    ] {
+        let column = src.find('|').unwrap();
+        complete(&src.replace('|', ""), Point { row: 0, column }, label);
+    }
 }

@@ -26,7 +26,7 @@
 			"patterns": [
 				{
 					"name": "keyword.control",
-					"match": "(?<=\\()\\s*(unstable-combined-ruleset|print-function|prove-exists|run-schedule|constructor|datatype\\*|print-stats|print-size|birewrite|datatype|function|relation|saturate|extract|include|rewrite|ruleset|subsume|delete|output|repeat|check|input|panic|prove|union|fail|push|rule|sort|let|pop|run|seq|set)(?=[\\s()]|$)"
+					"match": "(?<=\\()\\s*(unstable-combined-ruleset|with-dynamic-cost|with-ruleset|let-scheduler|run-with|multi-extract|keep-best|print-table-stats|primitive|effsafe-regions|set-cost|set-effectful|unstable-fresh!|for|eval|print-function|prove-exists|run-schedule|constructor|datatype\\*|print-stats|print-size|birewrite|datatype|function|relation|saturate|extract|include|rewrite|ruleset|subsume|delete|output|repeat|check|input|panic|prove|union|fail|push|rule|sort|let|pop|run|seq|set)(?=[\\s()]|$)"
 				}
 			]
 		},

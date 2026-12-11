@@ -1,0 +1,282 @@
+================================================================================
+experimental: for, with-ruleset and fresh expressions
+================================================================================
+
+(relation range (i64))
+(relation range-copy (i64))
+(for ((range x)) ((range-copy x)))
+
+(ruleset optimization)
+(with-ruleset optimization
+  (rewrite (Add a b) (Add b a) :subsume)
+  (rule () ((Add (unstable-fresh! Math :cost 2 :unextractable) (Num 1))))
+  (birewrite (Add (Add a b) c) (Add a (Add b c))))
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (lparen)
+    (type)
+    (rparen)
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (lparen)
+    (type)
+    (rparen)
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (lparen)
+    (fact
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (ident))
+        (rparen)))
+    (rparen)
+    (ws)
+    (lparen)
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (ident))
+        (rparen)))
+    (rparen)
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (command
+      (lparen)
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (ws)
+          (expr
+            (ident))
+          (ws)
+          (expr
+            (ident))
+          (rparen)))
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (ws)
+          (expr
+            (ident))
+          (ws)
+          (expr
+            (ident))
+          (rparen)))
+      (ws)
+      (option
+        (attribute))
+      (rparen))
+    (ws)
+    (command
+      (lparen)
+      (ws)
+      (lparen)
+      (rparen)
+      (ws)
+      (lparen)
+      (action
+        (callexpr
+          (lparen)
+          (ident)
+          (ws)
+          (expr
+            (fresh_expr
+              (lparen)
+              (ws)
+              (type)
+              (ws)
+              (option
+                (attribute)
+                (ws)
+                (expr
+                  (literal
+                    (num))))
+              (ws)
+              (option
+                (attribute))
+              (rparen)))
+          (ws)
+          (expr
+            (callexpr
+              (lparen)
+              (ident)
+              (ws)
+              (expr
+                (literal
+                  (num)))
+              (rparen)))
+          (rparen)))
+      (rparen)
+      (rparen))
+    (ws)
+    (command
+      (lparen)
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (ws)
+          (expr
+            (callexpr
+              (lparen)
+              (ident)
+              (ws)
+              (expr
+                (ident))
+              (ws)
+              (expr
+                (ident))
+              (rparen)))
+          (ws)
+          (expr
+            (ident))
+          (rparen)))
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (ws)
+          (expr
+            (ident))
+          (ws)
+          (expr
+            (callexpr
+              (lparen)
+              (ident)
+              (ws)
+              (expr
+                (ident))
+              (ws)
+              (expr
+                (ident))
+              (rparen)))
+          (rparen)))
+      (rparen))
+    (rparen))
+  (ws))
+
+================================================================================
+experimental: keywords used as core call heads
+================================================================================
+
+(relation for (i64))
+(for 1)
+(relation primitive (i64))
+(primitive 1)
+(relation set-cost (i64))
+(rule () ((set-cost 1)))
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (lparen)
+    (type)
+    (rparen)
+    (rparen))
+  (ws)
+  (command
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen))))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (lparen)
+    (type)
+    (rparen)
+    (rparen))
+  (ws)
+  (command
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen))))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (lparen)
+    (type)
+    (rparen)
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (lparen)
+    (rparen)
+    (ws)
+    (lparen)
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen)))
+    (rparen)
+    (rparen))
+  (ws))

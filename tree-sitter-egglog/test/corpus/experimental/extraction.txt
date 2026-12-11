@@ -1,0 +1,86 @@
+================================================================================
+experimental: extraction operands including numeric atoms
+================================================================================
+
+(multi-extract 2 :dag (Num +12) (Num .5) (Num -2E3) (F 2foo -5x 0x10 1e) :extractor greedy-dag)
+(keep-best "Num" :extractor greedy-dag)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (expr
+      (literal
+        (num)))
+    (ws)
+    (option
+      (attribute))
+    (ws)
+    (expr
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen)))
+    (ws)
+    (expr
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (f64)))
+        (rparen)))
+    (ws)
+    (expr
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (f64)))
+        (rparen)))
+    (ws)
+    (expr
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (ident))
+        (ws)
+        (expr
+          (ident))
+        (ws)
+        (expr
+          (ident))
+        (ws)
+        (expr
+          (ident))
+        (rparen)))
+    (ws)
+    (option
+      (ws)
+      (ident))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (expr
+      (literal
+        (string)))
+    (ws)
+    (option
+      (ws)
+      (ident))
+    (rparen))
+  (ws))
