@@ -1,6 +1,8 @@
 # egglog language server
 
-A language server and VScode extension for [egglog](https://github.com/egraphs-good/egglog).
+A language server and VS Code extension for [Egglog](https://github.com/egraphs-good/egglog)
+3.0+ and the [egglog-experimental](https://github.com/egraphs-good/egglog-experimental)
+syntax.
 
 ## Features
 
@@ -22,30 +24,46 @@ A language server and VScode extension for [egglog](https://github.com/egraphs-g
 
 - rust 1.90 or newer
 - cargo
-- egglog 3.0 or newer: `cargo install egglog`
-- `npm install -g @vscode/vsce`
+- For CLI commands, Egglog 3.0 or newer (install core with `cargo install egglog`) or `egglog-experimental`
 
-To make this extension fully functional, you need to
-install the `egglog` command on your $PATH.
+With `egglog.executablePath` empty (Auto), the extension looks for
+`egglog-experimental` first, then `egglog` on the VS Code host's `PATH`.
+Set it explicitly to a binary name on `PATH` or an absolute path to override
+Auto. The status bar shows the active executable when an Egglog file is
+focused. Click it to open the setting. Changes to the setting or Workspace
+Trust apply without reloading the window.
+
+Run, Desugar, Dot Preview, and hover desugaring require a trusted workspace.
+Syntax highlighting, diagnostics, completion, formatting, and navigation
+work in Restricted Mode and without an Egglog executable. On Windows, select
+a native `.exe`; hover desugaring currently requires `/dev/stdin` and is
+unavailable there.
+
+Standalone LSP clients use `egglog` by default. Pass
+`initializationOptions: { executablePath: "egglog-experimental" }` to select
+the experimental executable, or set `enableDesugar: false` to disable hover
+desugaring.
 
 Additionally, this project uses tree-sitter ABI 15, so any use of the Python, Go, Node, or Rust bindings must ensure ABI 15 compatibility. The same is true for Vim/Neovim.
 
 ## Build
 
-Install from [Marketplace](https://marketplace.visualstudio.com/items?itemName=hatookov.egglog-language). Or
+After the first release, install [Egglog from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=egraphs-good.egglog-language).
+Egglog versions before 3.0 can use the [legacy extension](https://marketplace.visualstudio.com/items?itemName=hatookov.egglog-language)
+while it remains available. To build a VSIX locally with Node.js 24:
 
 ```bash
-npm i
-vsce package
+npm ci
+npx --yes @vscode/vsce@4.1.1 package
 ```
 
-and install .vsix file to your vscode.
+Install the resulting `.vsix` in VS Code. See [RELEASE.md](RELEASE.md) for publishing.
 
 ## Tests
 
 `cargo test` parses every egglog program in [`tree-sitter-egglog/test/corpus/`](tree-sitter-egglog/test/corpus) (copied/adapted from
 [egglog's test suite](https://github.com/egraphs-good/egglog/tree/main/tests)) and fails on any parse error.
-Between them, these files use every egglog 3.0 command, action, schedule and option keyword.
+The corpus includes core Egglog 3.0 and experimental syntax fixtures.
 
 To run the tree-sitter parser on those files directly (needs the `tree-sitter` CLI):
 

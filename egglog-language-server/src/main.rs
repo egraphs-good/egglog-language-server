@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::path::Path;
 use std::process::Stdio;
 use std::sync::RwLock;
 
@@ -47,7 +48,25 @@ const TS_HIGHLIGHT_NAMES: &[&str] = &[
 struct Backend {
     client: Client,
     workspace: RwLock<Option<Url>>,
+    desugar_config: RwLock<DesugarConfig>,
     document_map: DashMap<Url, SrcTree>,
+}
+
+#[derive(Debug, Default)]
+struct DesugarConfig {
+    managed: bool,
+    executable: Option<String>,
+}
+
+fn managed_desugar_executable(settings: &LSPAny) -> Option<String> {
+    // The client resolves the executable and authorizes its use.
+    if settings.get("enableDesugar")?.as_bool()? {
+        let path = settings.get("executablePath")?.as_str()?;
+        if Path::new(path).is_absolute() && !path.contains('\0') {
+            return Some(path.to_owned());
+        }
+    }
+    None
 }
 
 struct TextDocumentItem {
@@ -62,10 +81,10 @@ struct Definition {
     range: Range,
 }
 
-fn desugar(src: &str) -> anyhow::Result<String> {
+fn desugar(executable: &str, src: &str) -> anyhow::Result<String> {
     use std::io::Write;
 
-    let mut child = std::process::Command::new("egglog")
+    let mut child = std::process::Command::new(executable)
         .args(["--mode", "desugar", "/dev/stdin"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -153,7 +172,41 @@ fn unique_marker(src: &str) -> String {
         .unwrap()
 }
 
+fn navigation_target(node: Node, source: &str) -> Option<(String, bool)> {
+    let callable_only = match node.kind() {
+        "ident" | "type" => false,
+        // These are the experimental heads with a generic call alternative in
+        // grammar.js. The parser prefers the special form for ambiguous input.
+        "for" | "with-ruleset" | "with-dynamic-cost" | "let-scheduler" | "multi-extract"
+        | "keep-best" | "print-table-stats" | "primitive" | "effsafe-regions" | "set-cost"
+        | "set-effectful" | "unstable-fresh!" => {
+            let mut previous = node.prev_sibling()?;
+            while previous.is_extra() {
+                previous = previous.prev_sibling()?;
+            }
+            if previous.kind() != "lparen" {
+                return None;
+            }
+            true
+        }
+        _ => return None,
+    };
+    Some((
+        node.utf8_text(source.as_bytes()).ok()?.to_owned(),
+        callable_only,
+    ))
+}
+
 impl Backend {
+    fn new(client: Client) -> Self {
+        Self {
+            client,
+            workspace: RwLock::new(None),
+            desugar_config: RwLock::new(DesugarConfig::default()),
+            document_map: DashMap::new(),
+        }
+    }
+
     async fn on_change(&self, params: TextDocumentItem) {
         // TODO: Support incremental update
         let src_tree = SrcTree::new(params.text);
@@ -185,7 +238,7 @@ impl Backend {
             .ok()
     }
 
-    fn definition(&self, url: Url, ident: &str) -> Option<Definition> {
+    fn definition(&self, url: Url, ident: &str, callable_only: bool) -> Option<Definition> {
         let mut visited = HashSet::new();
 
         let mut stack = vec![url];
@@ -195,7 +248,7 @@ impl Backend {
                 continue;
             }
             if let Some(src_tree) = self.load(&url) {
-                if let Some(node) = src_tree.definition(ident) {
+                if let Some(node) = src_tree.definition(ident, callable_only) {
                     let src = src_tree.src();
                     let src = node.utf8_text(src.as_bytes()).unwrap().to_string();
                     let range = src_tree.lsp_range(node);
@@ -219,6 +272,29 @@ impl Backend {
 #[tower_lsp::async_trait]
 impl LanguageServer for Backend {
     async fn initialize(&self, params: InitializeParams) -> Result<InitializeResult> {
+        let options = params.initialization_options.as_ref();
+        *self.desugar_config.write().unwrap() =
+            if let Some(settings) = options.and_then(|options| options.get("egglog")) {
+                DesugarConfig {
+                    managed: true,
+                    executable: managed_desugar_executable(settings),
+                }
+            } else {
+                let enable_desugar = options
+                    .and_then(|options| options.get("enableDesugar")?.as_bool())
+                    .unwrap_or(true);
+                DesugarConfig {
+                    managed: false,
+                    executable: enable_desugar.then(|| {
+                        options
+                            .and_then(|options| options.get("executablePath")?.as_str())
+                            .filter(|path| !path.is_empty())
+                            .unwrap_or("egglog")
+                            .to_owned()
+                    }),
+                }
+            };
+
         *self.workspace.write().unwrap() = params
             .workspace_folders
             .and_then(|v| v.first().map(|w| w.uri.clone()))
@@ -285,6 +361,16 @@ impl LanguageServer for Backend {
         self.client
             .log_message(MessageType::INFO, "server initialized!")
             .await;
+    }
+
+    async fn did_change_configuration(&self, params: DidChangeConfigurationParams) {
+        let mut config = self.desugar_config.write().unwrap();
+        if config.managed {
+            config.executable = params
+                .settings
+                .get("egglog")
+                .and_then(managed_desugar_executable);
+        }
     }
 
     async fn shutdown(&self) -> Result<()> {
@@ -380,13 +466,18 @@ impl LanguageServer for Backend {
     }
 
     async fn hover(&self, params: HoverParams) -> Result<Option<Hover>> {
-        fn desugar_node(mut node: Node, src: &str) -> Option<String> {
-            while node.kind() != "command" {
-                let Some(p) = node.parent() else {
-                    return None;
-                };
-
-                node = p;
+        fn desugar_node(executable: &str, mut node: Node, src: &str) -> Option<String> {
+            // Keep enclosing wrappers and schedules intact when hovering a
+            // command inside them. The marker must sit between root commands.
+            loop {
+                let parent = node.parent()?;
+                if parent.kind() == "source_file" {
+                    break;
+                }
+                node = parent;
+            }
+            if node.kind() != "command" {
+                return None;
             }
 
             // need to make sure marker is not present in source
@@ -399,7 +490,7 @@ impl LanguageServer for Backend {
             );
 
             // The marker global may desugar into several lines, so keep only what follows the last one.
-            desugar(&src).ok().map(|s| {
+            desugar(executable, &src).ok().map(|s| {
                 let lines = s.lines().collect::<Vec<_>>();
                 let start = lines
                     .iter()
@@ -426,22 +517,17 @@ impl LanguageServer for Backend {
 
         let mut markdown = String::new();
 
-        let desugar_result = desugar_node(node, src_tree.src());
+        let executable = self.desugar_config.read().unwrap().executable.clone();
+        let desugar_result = executable
+            .as_deref()
+            .and_then(|executable| desugar_node(executable, node, src_tree.src()));
 
-        let ident = if node.kind() == "ident" || node.kind() == "type" {
-            Some(
-                node.utf8_text(src_tree.src().as_bytes())
-                    .unwrap()
-                    .to_string(),
-            )
-        } else {
-            None
-        };
+        let target = navigation_target(node, src_tree.src());
         drop(src_tree);
 
-        if let Some(definition) =
-            ident.and_then(|ident| self.definition(pos.text_document.uri.clone(), &ident))
-        {
+        if let Some(definition) = target.and_then(|(ident, callable_only)| {
+            self.definition(pos.text_document.uri, &ident, callable_only)
+        }) {
             markdown.push_str(&format!(
                 "#### Definition\n\n```egglog\n{}\n```\n",
                 definition.src
@@ -504,20 +590,16 @@ impl LanguageServer for Backend {
             return Ok(None);
         };
 
-        if node.kind() != "ident" && node.kind() != "type" {
+        let Some((ident, callable_only)) = navigation_target(node, src_tree.src()) else {
             return Ok(None);
-        }
-
-        let ident = node
-            .utf8_text(src_tree.src().as_bytes())
-            .unwrap()
-            .to_string();
+        };
 
         drop(src_tree);
 
         if let Some(def) = self.definition(
             params.text_document_position_params.text_document.uri,
             &ident,
+            callable_only,
         ) {
             Ok(Some(GotoDefinitionResponse::Scalar(Location {
                 uri: def.url,
@@ -534,12 +616,184 @@ async fn main() {
     let stdin = tokio::io::stdin();
     let stdout = tokio::io::stdout();
 
-    let (service, socket) = LspService::new(|client| Backend {
-        client,
-        workspace: RwLock::new(None),
-        document_map: DashMap::new(),
-    });
+    let (service, socket) = LspService::new(Backend::new);
     Server::new(stdin, stdout, socket).serve(service).await;
+}
+
+#[tokio::test]
+async fn standalone_desugar_default_survives_workspace_configuration() {
+    let (service, _) = LspService::new(Backend::new);
+    let backend = service.inner();
+    backend
+        .initialize(InitializeParams::default())
+        .await
+        .unwrap();
+    backend
+        .did_change_configuration(DidChangeConfigurationParams {
+            settings: LSPAny::Null,
+        })
+        .await;
+    assert_eq!(
+        backend.desugar_config.read().unwrap().executable.as_deref(),
+        Some("egglog")
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn hover_updates_desugaring_without_reopening_the_document() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let nonce = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("egglog-hover-{}-{nonce}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let [first, second] = ["first binary", "second binary"].map(|name| {
+        let path = dir.join(name);
+        std::fs::write(&path, "#!/bin/sh\ncat\nprintf '\\n; %s\\n' \"${0##*/}\"\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        path
+    });
+    let (service, _) = LspService::new(Backend::new);
+    let backend = service.inner();
+    let mut options: LSPAny = r#"{"egglog":null}"#.parse().unwrap();
+    options["executablePath"] = first.to_str().unwrap().into();
+    backend
+        .initialize(InitializeParams {
+            initialization_options: Some(options),
+            ..InitializeParams::default()
+        })
+        .await
+        .unwrap();
+    let uri = Url::from_file_path(dir.join("test.egg")).unwrap();
+    let wrapper = "(with-dynamic-cost\n  (datatype Expr (Num i64)))";
+    let schedule = "(run-schedule (multi-extract (Num 1)))";
+    backend
+        .did_open(DidOpenTextDocumentParams {
+            text_document: tower_lsp::lsp_types::TextDocumentItem::new(
+                uri.clone(),
+                "egglog".into(),
+                1,
+                format!("{wrapper}\n{schedule}\n(check)\n"),
+            ),
+        })
+        .await;
+
+    let hover = async |position| {
+        let contents = backend
+            .hover(HoverParams {
+                text_document_position_params: TextDocumentPositionParams::new(
+                    TextDocumentIdentifier::new(uri.clone()),
+                    position,
+                ),
+                work_done_progress_params: Default::default(),
+            })
+            .await
+            .unwrap()
+            .unwrap()
+            .contents;
+        let HoverContents::Scalar(MarkedString::String(markdown)) = contents else {
+            panic!("expected Markdown hover");
+        };
+        assert!(markdown.contains("(datatype Expr (Num i64))"));
+        markdown
+            .split_once("#### Desugar")
+            .map(|(_, code)| code.to_owned())
+    };
+    let configure = async |path: Option<&Path>| {
+        let mut settings: LSPAny = r#"{"egglog":{"enableDesugar":false,"executablePath":null}}"#
+            .parse()
+            .unwrap();
+        if let Some(path) = path {
+            settings["egglog"]["executablePath"] = path.to_str().unwrap().into();
+            settings["egglog"]["enableDesugar"] = true.into();
+        }
+        backend
+            .did_change_configuration(DidChangeConfigurationParams { settings })
+            .await;
+    };
+
+    let wrapper_pos = Position::new(1, 20);
+    let schedule_pos = Position::new(2, 30);
+    assert!(hover(wrapper_pos).await.is_none());
+    configure(Some(&first)).await;
+    let text = hover(wrapper_pos).await.unwrap();
+    assert!(text.contains(wrapper) && text.contains("; first binary"));
+    assert!(!text.contains(schedule));
+    let text = hover(schedule_pos).await.unwrap();
+    assert!(text.contains(schedule) && text.contains("; first binary"));
+    assert!(!text.contains("(check)"));
+    configure(None).await;
+    assert!(hover(schedule_pos).await.is_none());
+    configure(Some(Path::new("./egglog"))).await;
+    assert!(hover(schedule_pos).await.is_none());
+    configure(Some(&second)).await;
+    assert!(hover(schedule_pos)
+        .await
+        .unwrap()
+        .contains("; second binary"));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test]
+async fn navigation_resolves_ambiguous_heads_as_known_callees() {
+    let (service, _) = LspService::new(Backend::new);
+    let backend = service.inner();
+    let uri = Url::parse("file:///navigation.egg").unwrap();
+    let declaration = "(relation print-table-stats ())";
+    let src = format!(
+        "{declaration}\n(sort keep-best)\n(relation check ())\n(print-table-stats)\n(check (print-table-stats))\n(keep-best)\n(with-dynamic-cost)\n"
+    );
+    backend.document_map.insert(uri.clone(), SrcTree::new(src));
+
+    for (position, resolves) in [
+        (Position::new(3, 5), true),  // Ambiguous command head.
+        (Position::new(4, 9), true),  // Ordinary call within a fact.
+        (Position::new(4, 3), false), // Core keyword.
+        (Position::new(5, 3), false), // Experimental head with a same-named type.
+        (Position::new(6, 3), false), // Experimental head with no declaration.
+    ] {
+        let text_document_position_params =
+            TextDocumentPositionParams::new(TextDocumentIdentifier::new(uri.clone()), position);
+        let definition = backend
+            .goto_definition(GotoDefinitionParams {
+                text_document_position_params: text_document_position_params.clone(),
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+            })
+            .await
+            .unwrap();
+        let hover = backend
+            .hover(HoverParams {
+                text_document_position_params,
+                work_done_progress_params: Default::default(),
+            })
+            .await
+            .unwrap();
+        if resolves {
+            assert_eq!(
+                definition,
+                Some(GotoDefinitionResponse::Scalar(Location::new(
+                    uri.clone(),
+                    Range::new(
+                        Position::new(0, 0),
+                        Position::new(0, declaration.len() as u32)
+                    ),
+                )))
+            );
+            let HoverContents::Scalar(MarkedString::String(markdown)) = hover.unwrap().contents
+            else {
+                panic!("expected Markdown hover content");
+            };
+            assert!(markdown.contains(declaration));
+        } else {
+            assert!(definition.is_none());
+            assert!(hover.is_none());
+        }
+    }
 }
 
 #[test]

@@ -1,0 +1,129 @@
+================================================================================
+experimental: for, with-ruleset and fresh expressions
+================================================================================
+
+(for ((range x)) ((range-copy x)))
+
+(with-ruleset optimization
+  (rule () ((Add (unstable-fresh! Math :cost 2 :unextractable) (Num 1)))))
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (lparen)
+    (fact
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (ident))
+        (rparen)))
+    (rparen)
+    (ws)
+    (lparen)
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (ident))
+        (rparen)))
+    (rparen)
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (command
+      (lparen)
+      (ws)
+      (lparen)
+      (rparen)
+      (ws)
+      (lparen)
+      (action
+        (callexpr
+          (lparen)
+          (ident)
+          (ws)
+          (expr
+            (fresh_expr
+              (lparen)
+              (ws)
+              (type)
+              (ws)
+              (option
+                (attribute)
+                (ws)
+                (expr
+                  (literal
+                    (num))))
+              (ws)
+              (option
+                (attribute))
+              (rparen)))
+          (ws)
+          (expr
+            (callexpr
+              (lparen)
+              (ident)
+              (ws)
+              (expr
+                (literal
+                  (num)))
+              (rparen)))
+          (rparen)))
+      (rparen)
+      (rparen))
+    (rparen))
+  (ws))
+
+================================================================================
+experimental: keywords used as core call heads
+================================================================================
+
+(for 1)
+(rule () ((set-cost 1)))
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (command
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen))))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (lparen)
+    (rparen)
+    (ws)
+    (lparen)
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen)))
+    (rparen)
+    (rparen))
+  (ws))

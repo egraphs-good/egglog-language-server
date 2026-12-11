@@ -1,8 +1,9 @@
 {
     "name": "egglog-language",
-    "version": "0.0.23",
-    "author": "hatoo",
-    "publisher": "hatookov",
+    "displayName": "Egglog",
+    "version": "0.1.0",
+    "author": "egraphs-good",
+    "publisher": "egraphs-good",
     "license": "MIT",
     "categories": [
         "Programming Languages"
@@ -13,13 +14,37 @@
     "description": "egglog language support for VSCode",
     "repository": {
         "type": "git",
-        "url": "https://github.com/hatoo/egglog-language-server.git"
+        "url": "https://github.com/egraphs-good/egglog-language-server.git"
+    },
+    "homepage": "https://github.com/egraphs-good/egglog-language-server#readme",
+    "bugs": {
+        "url": "https://github.com/egraphs-good/egglog-language-server/issues"
     },
     "engines": {
         "vscode": "^1.75.0"
     },
     "main": "./extension.js",
+    "capabilities": {
+        "untrustedWorkspaces": {
+            "supported": "limited",
+            "description": "Run, Desugar, Dot Preview, and hover desugaring are disabled in Restricted Mode. Syntax diagnostics, highlighting, formatting, completion, and go-to-definition remain available.",
+            "restrictedConfigurations": [
+                "egglog.executablePath"
+            ]
+        }
+    },
     "contributes": {
+        "configuration": {
+            "title": "Egglog",
+            "properties": {
+                "egglog.executablePath": {
+                    "type": "string",
+                    "default": "",
+                    "scope": "machine-overridable",
+                    "description": "Egglog executable name on PATH or an absolute path. Leave empty to use egglog-experimental if available, then egglog."
+                }
+            }
+        },
         "languages": [
             {
                 "id": "egglog",
@@ -67,6 +92,9 @@
                 "when": "editorLangId == 'egglog'"
             }
         ]
+    },
+    "scripts": {
+        "test": "node --test test/executable.test.js test/extension.test.js"
     },
     "dependencies": {
         "vscode-languageclient": "^8.1.0"

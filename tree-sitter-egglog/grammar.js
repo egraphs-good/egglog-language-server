@@ -30,12 +30,32 @@ const list = ($, item) => seq($.lparen, repeat(item), $.rparen);
 const type = ($) =>
   choice(alias($.ident, $.type), alias($._numeric_symbol, $.type));
 
+// An experimental keyword can still name a function or relation in core Egglog.
+const experimentalHeads = [
+  "for", "with-ruleset", "with-dynamic-cost", "let-scheduler", "multi-extract",
+  "keep-best", "print-table-stats", "primitive", "effsafe-regions", "set-cost",
+  "set-effectful", "unstable-fresh!",
+];
+
 export default grammar({
   name: "egglog",
 
   extras: ($) => [$.comment, $.ws],
 
   word: ($) => $.ident,
+
+  // A call with an experimental head may share a prefix with the special form.
+  conflicts: ($) => [
+    [$.command, $.expr],
+    [$.command, $.callexpr],
+    [$.command, $.unit],
+    [$._schedule_command, $.expr],
+    [$._schedule_command, $.callexpr],
+    [$.action, $.expr],
+    [$.action, $._name],
+    [$.fresh_expr, $._name],
+    [$.top_parens, $.unit],
+  ],
 
   rules: {
     source_file: ($) => repeat($.command),
@@ -93,6 +113,9 @@ export default grammar({
         ),
         seq($.lparen, "rewrite", $.expr, $.expr, repeat($.option), $.rparen),
         seq($.lparen, "birewrite", $.expr, $.expr, repeat($.option), $.rparen),
+        seq($.lparen, "for", list($, $.fact), list($, $.action), $.rparen),
+        seq($.lparen, "with-ruleset", $._name, field("body", repeat($.command)), $.rparen),
+        seq($.lparen, "with-dynamic-cost", field("body", repeat($.command)), $.rparen),
         seq(
           $.lparen,
           "run",
@@ -101,14 +124,32 @@ export default grammar({
           repeat($.option),
           $.rparen
         ),
-        seq($.lparen, "run-schedule", repeat($.schedule), $.rparen),
-        seq($.lparen, "extract", $.expr, optional($.expr), $.rparen),
         seq($.lparen, "check", repeat($.fact), $.rparen),
         seq($.lparen, "prove", repeat($.fact), $.rparen),
         seq($.lparen, "prove-exists", $._name, $.rparen),
+        seq($.lparen, "print-stats", repeat($.option), $.rparen),
+        seq($.lparen, "input", $._name, $.string, $.rparen),
+        seq($.lparen, "output", $.string, repeat($.expr), $.rparen),
+        seq($.lparen, "include", $.string, $.rparen),
+        seq($.lparen, "fail", $.command, $.rparen),
+        $._schedule_command,
+        $.action
+      ),
+
+    // Commands that the extended run-schedule can also execute.
+    _schedule_command: ($) =>
+      choice(
+        seq($.lparen, "run-schedule", repeat($.schedule), $.rparen),
+        seq(
+          $.lparen,
+          "extract",
+          $.expr,
+          optional($.expr),
+          repeat($.option),
+          $.rparen
+        ),
         seq($.lparen, "push", optional($.unum), $.rparen),
         seq($.lparen, "pop", optional($.unum), $.rparen),
-        seq($.lparen, "print-stats", repeat($.option), $.rparen),
         seq(
           $.lparen,
           "print-function",
@@ -118,20 +159,46 @@ export default grammar({
           $.rparen
         ),
         seq($.lparen, "print-size", optional($._name), $.rparen),
-        seq($.lparen, "input", $._name, $.string, $.rparen),
-        seq($.lparen, "output", $.string, repeat($.expr), $.rparen),
-        seq($.lparen, "include", $.string, $.rparen),
-        seq($.lparen, "fail", $.command, $.rparen),
-        $.action
+        seq($.lparen, "let-scheduler", $._name, $.scheduler_expr, $.rparen),
+        seq(
+          $.lparen,
+          "multi-extract",
+          $.expr,
+          repeat(choice(alias($._extraction_option, $.option), $.expr)),
+          $.rparen
+        ),
+        seq(
+          $.lparen,
+          "keep-best",
+          repeat(choice(alias($._extraction_option, $.option), $.expr)),
+          $.rparen
+        ),
+        seq($.lparen, "print-table-stats", optional($._name), $.rparen),
+        seq(
+          $.lparen,
+          "primitive",
+          $._name,
+          choice($.primitive_inputs, type($)),
+          type($),
+          $.expr,
+          $.rparen
+        ),
+        seq($.lparen, "effsafe-regions", $._name, repeat($.num), $.rparen)
       ),
 
-    // `:when` and `:until` take facts; every other option takes expressions.
+    // `:when` and `:until` take facts; `:regions` takes a list of positions.
     option: ($) =>
       choice(
         seq(":when", list($, $.fact)),
         seq(":until", repeat($.fact)),
+        seq(":regions", list($, $.num)),
         seq($.attribute, repeat($.expr))
       ),
+
+    // In extraction commands, options and operands can alternate. Known
+    // extractor options consume only their own values so later terms stay operands.
+    _extraction_option: ($) =>
+      choice(prec.right(seq(":extractor", optional($._name))), $.attribute),
 
     attribute: ($) => /:[^\s();"]*/,
 
@@ -149,18 +216,33 @@ export default grammar({
         seq($.lparen, "seq", repeat($.schedule), $.rparen),
         seq($.lparen, "repeat", $.unum, repeat($.schedule), $.rparen),
         seq($.lparen, "run", optional($._name), repeat($.option), $.rparen),
+        seq($.lparen, "run-with", $._name, optional($._name), repeat($.option), $.rparen),
+        seq($.lparen, "eval", repeat($.expr), $.rparen),
+        alias($._schedule_command, $.command),
+        alias($._schedule_action, $.action),
+        $.top_parens,
         $._name
       ),
+
+    scheduler_expr: ($) => seq($.lparen, $._name, repeat($.option), $.rparen),
 
     action: ($) =>
       choice(
         seq($.lparen, "let", $._name, $.expr, $.rparen),
+        seq($.lparen, "set-cost", $.callexpr, $.expr, $.rparen),
+        seq($.lparen, "set-effectful", type($), $.expr, $.rparen),
+        $._schedule_action,
+        $.fresh_expr,
+        $.callexpr
+      ),
+
+    _schedule_action: ($) =>
+      choice(
         seq($.lparen, "set", $.callexpr, $.expr, $.rparen),
         seq($.lparen, "delete", $.callexpr, $.rparen),
         seq($.lparen, "subsume", $.callexpr, $.rparen),
         seq($.lparen, "union", $.expr, $.expr, $.rparen),
-        seq($.lparen, "panic", $.string, $.rparen),
-        $.callexpr
+        seq($.lparen, "panic", $.string, $.rparen)
       ),
 
     fact: ($) =>
@@ -168,11 +250,25 @@ export default grammar({
 
     schema: ($) => seq(list($, type($)), type($)),
 
-    expr: ($) => choice($.literal, $._name, $.callexpr),
+    // Keep sort names visible even in a nested list that the runtime will reject.
+    primitive_inputs: ($) => list($, choice(type($), $.primitive_inputs)),
+
+    expr: ($) => choice($.literal, $._name, $.callexpr, $.fresh_expr),
+
+    fresh_expr: ($) => seq($.lparen, "unstable-fresh!", type($), repeat($.option), $.rparen),
 
     literal: ($) => choice($.unit, $.bool, $.num, $.f64, $.string),
 
-    callexpr: ($) => seq($.lparen, $._name, repeat($.expr), $.rparen),
+    callexpr: ($) =>
+      choice(
+        seq($.lparen, $._name, repeat($.expr), $.rparen),
+        prec.dynamic(-1, seq(
+          $.lparen,
+          choice(...experimentalHeads.map((head) => alias(head, $.ident))),
+          repeat($.expr),
+          $.rparen
+        ))
+      ),
 
     variant: ($) =>
       seq($.lparen, $._name, repeat(type($)), repeat($.option), $.rparen),

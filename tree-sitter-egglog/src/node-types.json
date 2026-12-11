@@ -16,6 +16,10 @@
           "named": true
         },
         {
+          "type": "fresh_expr",
+          "named": true
+        },
+        {
           "type": "ident",
           "named": true
         },
@@ -29,6 +33,10 @@
         },
         {
           "type": "string",
+          "named": true
+        },
+        {
+          "type": "type",
           "named": true
         }
       ]
@@ -70,6 +78,16 @@
     "type": "command",
     "named": true,
     "fields": {
+      "body": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "command",
+            "named": true
+          }
+        ]
+      },
       "name": {
         "multiple": false,
         "required": false,
@@ -114,7 +132,15 @@
           "named": true
         },
         {
+          "type": "num",
+          "named": true
+        },
+        {
           "type": "option",
+          "named": true
+        },
+        {
+          "type": "primitive_inputs",
           "named": true
         },
         {
@@ -123,6 +149,10 @@
         },
         {
           "type": "schedule",
+          "named": true
+        },
+        {
+          "type": "scheduler_expr",
           "named": true
         },
         {
@@ -196,6 +226,10 @@
           "named": true
         },
         {
+          "type": "fresh_expr",
+          "named": true
+        },
+        {
           "type": "ident",
           "named": true
         },
@@ -233,6 +267,33 @@
         },
         {
           "type": "rparen",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "fresh_expr",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "lparen",
+          "named": true
+        },
+        {
+          "type": "option",
+          "named": true
+        },
+        {
+          "type": "rparen",
+          "named": true
+        },
+        {
+          "type": "type",
           "named": true
         }
       ]
@@ -290,11 +351,46 @@
           "named": true
         },
         {
+          "type": "ident",
+          "named": true
+        },
+        {
           "type": "lparen",
           "named": true
         },
         {
+          "type": "num",
+          "named": true
+        },
+        {
           "type": "rparen",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "primitive_inputs",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "lparen",
+          "named": true
+        },
+        {
+          "type": "primitive_inputs",
+          "named": true
+        },
+        {
+          "type": "rparen",
+          "named": true
+        },
+        {
+          "type": "type",
           "named": true
         }
       ]
@@ -308,6 +404,18 @@
       "multiple": true,
       "required": true,
       "types": [
+        {
+          "type": "action",
+          "named": true
+        },
+        {
+          "type": "command",
+          "named": true
+        },
+        {
+          "type": "expr",
+          "named": true
+        },
         {
           "type": "ident",
           "named": true
@@ -329,7 +437,38 @@
           "named": true
         },
         {
+          "type": "top_parens",
+          "named": true
+        },
+        {
           "type": "unum",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "scheduler_expr",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "ident",
+          "named": true
+        },
+        {
+          "type": "lparen",
+          "named": true
+        },
+        {
+          "type": "option",
+          "named": true
+        },
+        {
+          "type": "rparen",
           "named": true
         }
       ]
@@ -479,6 +618,14 @@
     "named": false
   },
   {
+    "type": ":extractor",
+    "named": false
+  },
+  {
+    "type": ":regions",
+    "named": false
+  },
+  {
     "type": ":until",
     "named": false
   },
@@ -528,6 +675,14 @@
     "named": false
   },
   {
+    "type": "effsafe-regions",
+    "named": false
+  },
+  {
+    "type": "eval",
+    "named": false
+  },
+  {
     "type": "extract",
     "named": false
   },
@@ -537,6 +692,10 @@
   },
   {
     "type": "false",
+    "named": false
+  },
+  {
+    "type": "for",
     "named": false
   },
   {
@@ -560,12 +719,24 @@
     "named": false
   },
   {
+    "type": "keep-best",
+    "named": false
+  },
+  {
     "type": "let",
+    "named": false
+  },
+  {
+    "type": "let-scheduler",
     "named": false
   },
   {
     "type": "lparen",
     "named": true
+  },
+  {
+    "type": "multi-extract",
+    "named": false
   },
   {
     "type": "num",
@@ -584,6 +755,10 @@
     "named": false
   },
   {
+    "type": "primitive",
+    "named": false
+  },
+  {
     "type": "print-function",
     "named": false
   },
@@ -593,6 +768,10 @@
   },
   {
     "type": "print-stats",
+    "named": false
+  },
+  {
+    "type": "print-table-stats",
     "named": false
   },
   {
@@ -640,6 +819,10 @@
     "named": false
   },
   {
+    "type": "run-with",
+    "named": false
+  },
+  {
     "type": "saturate",
     "named": false
   },
@@ -649,6 +832,14 @@
   },
   {
     "type": "set",
+    "named": false
+  },
+  {
+    "type": "set-cost",
+    "named": false
+  },
+  {
+    "type": "set-effectful",
     "named": false
   },
   {
@@ -680,8 +871,20 @@
     "named": false
   },
   {
+    "type": "unstable-fresh!",
+    "named": false
+  },
+  {
     "type": "unum",
     "named": true
+  },
+  {
+    "type": "with-dynamic-cost",
+    "named": false
+  },
+  {
+    "type": "with-ruleset",
+    "named": false
   },
   {
     "type": "ws",

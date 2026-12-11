@@ -1,0 +1,99 @@
+================================================================================
+experimental: primitive input sort forms
+================================================================================
+
+(primitive zero () i64 0)
+(primitive square i64 i64 (* _0 _0))
+(primitive less (i64 i64) bool (bool-< _0 _1))
+(primitive bad (i64 (i64)) i64 _0)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (primitive_inputs
+      (lparen)
+      (rparen))
+    (ws)
+    (type)
+    (ws)
+    (expr
+      (literal
+        (num)))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (type)
+    (ws)
+    (type)
+    (ws)
+    (expr
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (ident))
+        (ws)
+        (expr
+          (ident))
+        (rparen)))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (primitive_inputs
+      (lparen)
+      (type)
+      (ws)
+      (type)
+      (rparen))
+    (ws)
+    (type)
+    (ws)
+    (expr
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (ident))
+        (ws)
+        (expr
+          (ident))
+        (rparen)))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (primitive_inputs
+      (lparen)
+      (type)
+      (ws)
+      (primitive_inputs
+        (lparen)
+        (type)
+        (rparen))
+      (rparen))
+    (ws)
+    (type)
+    (ws)
+    (expr
+      (ident))
+    (rparen))
+  (ws))
