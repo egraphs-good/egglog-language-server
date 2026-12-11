@@ -1,0 +1,152 @@
+================================================================================
+subsume-relation
+================================================================================
+
+(datatype V (A) (B) (C))
+(relation R (V V))
+
+(A) (B) (C)
+(subsume (R (A) (B)))
+(R (A) (C))
+(union (B) (C))
+
+(check (R (A) (B)))
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (variant
+      (lparen)
+      (ident)
+      (rparen))
+    (ws)
+    (variant
+      (lparen)
+      (ident)
+      (rparen))
+    (ws)
+    (variant
+      (lparen)
+      (ident)
+      (rparen))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (lparen)
+    (type)
+    (ws)
+    (type)
+    (rparen)
+    (rparen))
+  (ws)
+  (command
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (rparen))))
+  (ws)
+  (command
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (rparen))))
+  (ws)
+  (command
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (rparen))))
+  (ws)
+  (command
+    (action
+      (lparen)
+      (ws)
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (callexpr
+            (lparen)
+            (ident)
+            (rparen)))
+        (ws)
+        (expr
+          (callexpr
+            (lparen)
+            (ident)
+            (rparen)))
+        (rparen))
+      (rparen)))
+  (ws)
+  (command
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (callexpr
+            (lparen)
+            (ident)
+            (rparen)))
+        (ws)
+        (expr
+          (callexpr
+            (lparen)
+            (ident)
+            (rparen)))
+        (rparen))))
+  (ws)
+  (command
+    (action
+      (lparen)
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (rparen)))
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (rparen)))
+      (rparen)))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (fact
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (callexpr
+            (lparen)
+            (ident)
+            (rparen)))
+        (ws)
+        (expr
+          (callexpr
+            (lparen)
+            (ident)
+            (rparen)))
+        (rparen)))
+    (rparen))
+  (ws))

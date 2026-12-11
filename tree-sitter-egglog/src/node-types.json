@@ -8,6 +8,10 @@
       "required": true,
       "types": [
         {
+          "type": "callexpr",
+          "named": true
+        },
+        {
           "type": "expr",
           "named": true
         },
@@ -20,11 +24,11 @@
           "named": true
         },
         {
-          "type": "nonletaction",
+          "type": "rparen",
           "named": true
         },
         {
-          "type": "rparen",
+          "type": "string",
           "named": true
         }
       ]
@@ -65,7 +69,18 @@
   {
     "type": "command",
     "named": true,
-    "fields": {},
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "ident",
+            "named": true
+          }
+        ]
+      }
+    },
     "children": {
       "multiple": true,
       "required": true,
@@ -79,7 +94,7 @@
           "named": true
         },
         {
-          "type": "cost",
+          "type": "container_sort",
           "named": true
         },
         {
@@ -95,15 +110,11 @@
           "named": true
         },
         {
-          "type": "identsort",
-          "named": true
-        },
-        {
           "type": "lparen",
           "named": true
         },
         {
-          "type": "nonletaction",
+          "type": "option",
           "named": true
         },
         {
@@ -120,6 +131,10 @@
         },
         {
           "type": "string",
+          "named": true
+        },
+        {
+          "type": "subdatatype",
           "named": true
         },
         {
@@ -142,15 +157,27 @@
     }
   },
   {
-    "type": "cost",
+    "type": "container_sort",
     "named": true,
     "fields": {},
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": true,
       "types": [
         {
-          "type": "unum",
+          "type": "expr",
+          "named": true
+        },
+        {
+          "type": "lparen",
+          "named": true
+        },
+        {
+          "type": "rparen",
+          "named": true
+        },
+        {
+          "type": "type",
           "named": true
         }
       ]
@@ -212,33 +239,6 @@
     }
   },
   {
-    "type": "identsort",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "ident",
-          "named": true
-        },
-        {
-          "type": "lparen",
-          "named": true
-        },
-        {
-          "type": "rparen",
-          "named": true
-        },
-        {
-          "type": "type",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
     "type": "literal",
     "named": true,
     "fields": {},
@@ -259,7 +259,7 @@
           "named": true
         },
         {
-          "type": "symstring",
+          "type": "string",
           "named": true
         },
         {
@@ -270,15 +270,15 @@
     }
   },
   {
-    "type": "nonletaction",
+    "type": "option",
     "named": true,
     "fields": {},
     "children": {
       "multiple": true,
-      "required": true,
+      "required": false,
       "types": [
         {
-          "type": "callexpr",
+          "type": "attribute",
           "named": true
         },
         {
@@ -286,7 +286,7 @@
           "named": true
         },
         {
-          "type": "ident",
+          "type": "fact",
           "named": true
         },
         {
@@ -295,10 +295,6 @@
         },
         {
           "type": "rparen",
-          "named": true
-        },
-        {
-          "type": "string",
           "named": true
         }
       ]
@@ -313,15 +309,15 @@
       "required": true,
       "types": [
         {
-          "type": "fact",
-          "named": true
-        },
-        {
           "type": "ident",
           "named": true
         },
         {
           "type": "lparen",
+          "named": true
+        },
+        {
+          "type": "option",
           "named": true
         },
         {
@@ -379,15 +375,31 @@
     }
   },
   {
-    "type": "symstring",
+    "type": "subdatatype",
     "named": true,
     "fields": {},
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": true,
       "types": [
         {
-          "type": "string",
+          "type": "container_sort",
+          "named": true
+        },
+        {
+          "type": "ident",
+          "named": true
+        },
+        {
+          "type": "lparen",
+          "named": true
+        },
+        {
+          "type": "rparen",
+          "named": true
+        },
+        {
+          "type": "variant",
           "named": true
         }
       ]
@@ -440,15 +452,15 @@
       "required": true,
       "types": [
         {
-          "type": "cost",
-          "named": true
-        },
-        {
           "type": "ident",
           "named": true
         },
         {
           "type": "lparen",
+          "named": true
+        },
+        {
+          "type": "option",
           "named": true
         },
         {
@@ -467,47 +479,7 @@
     "named": false
   },
   {
-    "type": ":cost",
-    "named": false
-  },
-  {
-    "type": ":default",
-    "named": false
-  },
-  {
-    "type": ":merge",
-    "named": false
-  },
-  {
-    "type": ":name",
-    "named": false
-  },
-  {
-    "type": ":no-merge",
-    "named": false
-  },
-  {
-    "type": ":on_merge",
-    "named": false
-  },
-  {
-    "type": ":ruleset",
-    "named": false
-  },
-  {
-    "type": ":subsume",
-    "named": false
-  },
-  {
-    "type": ":unextractable",
-    "named": false
-  },
-  {
     "type": ":until",
-    "named": false
-  },
-  {
-    "type": ":variants",
     "named": false
   },
   {
@@ -523,19 +495,15 @@
     "named": false
   },
   {
+    "type": "attribute",
+    "named": true
+  },
+  {
     "type": "birewrite",
     "named": false
   },
   {
-    "type": "calc",
-    "named": false
-  },
-  {
     "type": "check",
-    "named": false
-  },
-  {
-    "type": "check-proof",
     "named": false
   },
   {
@@ -544,11 +512,15 @@
     "extra": true
   },
   {
+    "type": "constructor",
+    "named": false
+  },
+  {
     "type": "datatype",
     "named": false
   },
   {
-    "type": "declare",
+    "type": "datatype*",
     "named": false
   },
   {
@@ -624,11 +596,15 @@
     "named": false
   },
   {
-    "type": "push",
+    "type": "prove",
     "named": false
   },
   {
-    "type": "query-extract",
+    "type": "prove-exists",
+    "named": false
+  },
+  {
+    "type": "push",
     "named": false
   },
   {
@@ -676,14 +652,6 @@
     "named": false
   },
   {
-    "type": "set-option",
-    "named": false
-  },
-  {
-    "type": "simplify",
-    "named": false
-  },
-  {
     "type": "sort",
     "named": false
   },
@@ -705,6 +673,10 @@
   },
   {
     "type": "union",
+    "named": false
+  },
+  {
+    "type": "unstable-combined-ruleset",
     "named": false
   },
   {

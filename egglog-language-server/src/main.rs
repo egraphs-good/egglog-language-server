@@ -10,6 +10,9 @@ use tower_lsp::{Client, LanguageServer, LspService, Server};
 use tree_sitter::Node;
 use tree_sitter_highlight::{Highlight, HighlightConfiguration, HighlightEvent, Highlighter};
 
+#[cfg(test)]
+mod corpus;
+mod position;
 mod src_tree;
 
 use src_tree::SrcTree;
@@ -63,7 +66,7 @@ fn desugar(src: &str) -> anyhow::Result<String> {
     use std::io::Write;
 
     let mut child = std::process::Command::new("egglog")
-        .args(["--show", "desugared-egglog", "/dev/stdin"])
+        .args(["--mode", "desugar", "/dev/stdin"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -77,6 +80,77 @@ fn desugar(src: &str) -> anyhow::Result<String> {
         anyhow::bail!("child process fail");
     }
     Ok(String::from_utf8(output.stdout)?)
+}
+
+/// Semantic tokens for a document, delta-encoded as LSP expects.
+///
+/// Tokens are built from the highlighted byte spans tree-sitter-highlight
+/// reports, converted to UTF-16 columns, and split at line breaks because a
+/// token must not span lines.
+fn semantic_tokens(src_tree: &SrcTree) -> anyhow::Result<Vec<SemanticToken>> {
+    let mut config = HighlightConfiguration::new(
+        tree_sitter::Language::new(tree_sitter_egglog::LANGUAGE),
+        "egglog",
+        tree_sitter_egglog::HIGHLIGHTS_QUERY,
+        "",
+        "",
+    )?;
+    config.configure(TS_HIGHLIGHT_NAMES);
+
+    let src = src_tree.src();
+    let index = src_tree.line_index();
+
+    let mut highlighter = Highlighter::new();
+    let events = highlighter.highlight(&config, src.as_bytes(), None, None, |_| None)?;
+
+    let mut stack: Vec<Highlight> = Vec::new();
+    let mut tokens = Vec::new();
+    let (mut prev_line, mut prev_start) = (0u32, 0u32);
+
+    for event in events {
+        match event? {
+            HighlightEvent::HighlightStart(h) => stack.push(h),
+            HighlightEvent::HighlightEnd => {
+                stack.pop();
+            }
+            HighlightEvent::Source { start, end } => {
+                let Some(&Highlight(token_type)) = stack.last() else {
+                    continue;
+                };
+                for line in index.line_of(start)..=index.line_of(end.max(start + 1) - 1) {
+                    let range = index.line_range(src, line);
+                    let (s, e) = (start.max(range.start), end.min(range.end));
+                    if s >= e {
+                        continue;
+                    }
+                    let line = line as u32;
+                    let col = position::utf16_len(&src[range.start..s]);
+                    debug_assert!((line, col) >= (prev_line, prev_start));
+                    tokens.push(SemanticToken {
+                        delta_line: line - prev_line,
+                        delta_start: if line == prev_line {
+                            col - prev_start
+                        } else {
+                            col
+                        },
+                        length: position::utf16_len(&src[s..e]),
+                        token_type: token_type as u32,
+                        token_modifiers_bitset: 0,
+                    });
+                    (prev_line, prev_start) = (line, col);
+                }
+            }
+        }
+    }
+
+    Ok(tokens)
+}
+
+fn unique_marker(src: &str) -> String {
+    (0..)
+        .map(|i| format!("$__egglog_ls_marker{i}"))
+        .find(|m| !src.contains(m.as_str()))
+        .unwrap()
 }
 
 impl Backend {
@@ -99,7 +173,7 @@ impl Backend {
             .and_then(|root| root.join(path).ok())
     }
 
-    fn load(&self, url: &Url) -> Option<Ref<Url, SrcTree>> {
+    fn load(&self, url: &Url) -> Option<Ref<'_, Url, SrcTree>> {
         self.document_map
             .entry(url.clone())
             .or_try_insert_with(|| {
@@ -124,18 +198,7 @@ impl Backend {
                 if let Some(node) = src_tree.definition(ident) {
                     let src = src_tree.src();
                     let src = node.utf8_text(src.as_bytes()).unwrap().to_string();
-                    let start = node.start_position();
-                    let end = node.end_position();
-                    let range = Range {
-                        start: Position {
-                            line: start.row as _,
-                            character: start.column as _,
-                        },
-                        end: Position {
-                            line: end.row as _,
-                            character: end.column as _,
-                        },
-                    };
+                    let range = src_tree.lsp_range(node);
 
                     return Some(Definition { src, url, range });
                 }
@@ -275,75 +338,12 @@ impl LanguageServer for Backend {
             .log_message(MessageType::INFO, "semantic_tokens_full")
             .await;
 
-        let mut highlighter = Highlighter::new();
-        let language = tree_sitter_egglog::language();
-        let mut language_config = HighlightConfiguration::new(
-            language,
-            "egglog",
-            tree_sitter_egglog::HIGHLIGHTS_QUERY,
-            "",
-            "",
-        )
-        .map_err(|_| Error::invalid_params("Failed to load highlighter"))?;
-
-        language_config.configure(TS_HIGHLIGHT_NAMES);
-
         let src_tree = self
             .document_map
             .get(&params.text_document.uri)
             .ok_or_else(Error::internal_error)?;
 
-        let tree = src_tree.tree();
-        let root_node = tree.root_node();
-
-        let highlights = highlighter
-            .highlight(&language_config, src_tree.src().as_bytes(), None, |_| None)
-            .map_err(|_| Error::internal_error())?;
-
-        let mut current_highlight: Option<Highlight> = None;
-        let mut pre_line = 0;
-        let mut pre_start = 0;
-        let semantic_tokens = highlights
-            .filter_map(|h| h.ok())
-            .filter_map(|h| match h {
-                HighlightEvent::Source { start, end } => {
-                    let node = root_node.descendant_for_byte_range(start, end).unwrap();
-
-                    let s = start;
-                    let e = end;
-                    let line = node.start_position().row as u32;
-                    let start = node.start_position().column as u32;
-                    let delta_line = line - pre_line;
-                    let delta_start = if delta_line == 0 {
-                        start - pre_start
-                    } else {
-                        start
-                    };
-                    if let Some(t) = current_highlight {
-                        let ret = Some(SemanticToken {
-                            delta_line,
-                            delta_start,
-                            length: (e - s) as u32,
-                            token_type: t.0 as u32,
-                            token_modifiers_bitset: 0,
-                        });
-                        pre_line = line;
-                        pre_start = start;
-                        ret
-                    } else {
-                        None
-                    }
-                }
-                HighlightEvent::HighlightStart(highlight) => {
-                    current_highlight = Some(highlight);
-                    None
-                }
-                HighlightEvent::HighlightEnd => {
-                    current_highlight = None;
-                    None
-                }
-            })
-            .collect::<Vec<_>>();
+        let semantic_tokens = semantic_tokens(&src_tree).map_err(|_| Error::internal_error())?;
 
         if semantic_tokens.is_empty() {
             Ok(None)
@@ -389,20 +389,23 @@ impl LanguageServer for Backend {
                 node = p;
             }
 
+            // need to make sure marker is not present in source
+            let marker = unique_marker(src);
+
             let src = format!(
-                "{}\n(let __marker 0)\n{}",
+                "{}\n(let {marker} 0)\n{}",
                 &src[..node.start_byte()],
                 &src[node.start_byte()..node.end_byte()]
             );
 
+            // The marker global may desugar into several lines, so keep only what follows the last one.
             desugar(&src).ok().map(|s| {
-                let mut lines = s.lines();
-                for line in lines.by_ref() {
-                    if line.contains("__marker") {
-                        break;
-                    }
-                }
-                lines.collect::<Vec<_>>().join("\n")
+                let lines = s.lines().collect::<Vec<_>>();
+                let start = lines
+                    .iter()
+                    .rposition(|line| line.contains(&marker))
+                    .map_or(0, |i| i + 1);
+                lines[start..].join("\n")
             })
         }
 
@@ -415,10 +418,7 @@ impl LanguageServer for Backend {
 
         let root = src_tree.tree().root_node();
 
-        let position = tree_sitter::Point {
-            row: pos.position.line as _,
-            column: pos.position.character as _,
-        };
+        let position = src_tree.ts_point(pos.position);
 
         let node = root
             .descendant_for_point_range(position, position)
@@ -474,10 +474,7 @@ impl LanguageServer for Backend {
             .get(uri)
             .ok_or_else(Error::internal_error)?;
 
-        let pos = tree_sitter::Point {
-            row: params.text_document_position.position.line as _,
-            column: params.text_document_position.position.character as _,
-        };
+        let pos = src_tree.ts_point(params.text_document_position.position);
 
         let items = src_tree.completion(pos);
 
@@ -502,10 +499,7 @@ impl LanguageServer for Backend {
             .ok_or_else(|| Error::invalid_params("unknown uri"))?;
 
         let root = src_tree.tree().root_node();
-        let p = tree_sitter::Point {
-            row: params.text_document_position_params.position.line as _,
-            column: params.text_document_position_params.position.character as _,
-        };
+        let p = src_tree.ts_point(params.text_document_position_params.position);
         let Some(node) = root.descendant_for_point_range(p, p) else {
             return Ok(None);
         };
@@ -546,4 +540,129 @@ async fn main() {
         document_map: DashMap::new(),
     });
     Server::new(stdin, stdout, socket).serve(service).await;
+}
+
+#[test]
+fn test_highlights_query_loads() {
+    let mut config = HighlightConfiguration::new(
+        tree_sitter::Language::new(tree_sitter_egglog::LANGUAGE),
+        "egglog",
+        tree_sitter_egglog::HIGHLIGHTS_QUERY,
+        "",
+        "",
+    )
+    .unwrap();
+    config.configure(TS_HIGHLIGHT_NAMES);
+}
+
+#[test]
+fn test_unique_marker_not_in_source() {
+    assert_eq!(unique_marker("(let $x 1)"), "$__egglog_ls_marker0");
+
+    let src = "(let $__egglog_ls_marker0 1)\n(let $y $__egglog_ls_marker1)";
+    let marker = unique_marker(src);
+    assert!(!src.contains(&marker));
+}
+
+#[cfg(test)]
+mod semantic_token_tests {
+    use super::*;
+
+    const KEYWORD: u32 = 0;
+    const TYPE: u32 = 2;
+    const VARIABLE: u32 = 4;
+    const NUMBER: u32 = 5;
+    const STRING: u32 = 6;
+
+    /// Decodes tokens to absolute `(line, column, length, type)` and checks that
+    /// every token lies within its line, in UTF-16 units.
+    fn tokens(src: &str) -> Vec<(u32, u32, u32, u32)> {
+        let src_tree = SrcTree::new(src.to_string());
+        let lines: Vec<&str> = src.split('\n').collect();
+        let (mut line, mut col) = (0, 0);
+        semantic_tokens(&src_tree)
+            .unwrap()
+            .into_iter()
+            .map(|t| {
+                if t.delta_line == 0 {
+                    col += t.delta_start;
+                } else {
+                    col = t.delta_start;
+                }
+                line += t.delta_line;
+                let text = lines[line as usize].trim_end_matches('\r');
+                assert!(t.length > 0, "empty token at {line}:{col} in {src:?}");
+                assert!(
+                    col + t.length <= position::utf16_len(text),
+                    "token {line}:{col}+{} past end of line {text:?}",
+                    t.length
+                );
+                (line, col, t.length, t.token_type)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn ascii() {
+        assert_eq!(
+            tokens("(relation R (i64))\n(R 1)\n"),
+            [
+                (0, 1, 8, KEYWORD),
+                (0, 10, 1, VARIABLE),
+                (0, 13, 3, TYPE),
+                (1, 1, 1, VARIABLE),
+                (1, 3, 1, NUMBER),
+            ]
+        );
+    }
+
+    #[test]
+    fn emoji() {
+        // "😃" is 4 bytes in UTF-8 but 2 code units in UTF-16.
+        assert_eq!(
+            tokens(r#"(check (= "😃" "😃"))"#),
+            [
+                (0, 1, 5, KEYWORD),
+                (0, 8, 1, KEYWORD),
+                (0, 10, 4, STRING),
+                (0, 15, 4, STRING),
+            ]
+        );
+    }
+
+    #[test]
+    fn multiline_string() {
+        assert_eq!(
+            tokens("(let $s \"a😃\nbc\")\n(let $t 1)"),
+            [
+                (0, 1, 3, KEYWORD),
+                (0, 5, 2, VARIABLE),
+                (0, 8, 4, STRING),
+                (1, 0, 3, STRING),
+                (2, 1, 3, KEYWORD),
+                (2, 5, 2, VARIABLE),
+                (2, 8, 1, NUMBER),
+            ]
+        );
+    }
+
+    #[test]
+    fn crlf() {
+        assert_eq!(
+            tokens("(let $s \"a\r\nb\")\r\n"),
+            [
+                (0, 1, 3, KEYWORD),
+                (0, 5, 2, VARIABLE),
+                (0, 8, 2, STRING),
+                (1, 0, 2, STRING),
+            ]
+        );
+    }
+
+    #[test]
+    fn corpus_stays_in_bounds() {
+        for (_, src) in crate::corpus::programs() {
+            tokens(&src);
+        }
+    }
 }

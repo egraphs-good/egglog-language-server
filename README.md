@@ -18,14 +18,17 @@ A language server and VScode extension for [egglog](https://github.com/egraphs-g
     - [x] Global variables
 - [x] GOTO Definition
 
-## Installation
-
 ## Prerequisites
 
+- rust 1.90 or newer
 - cargo
+- egglog 3.0 or newer: `cargo install egglog`
 - `npm install -g @vscode/vsce`
 
-To fully functional this extension, you need to install `egglog` command on your $PATH.
+To make this extension fully functional, you need to
+install the `egglog` command on your $PATH.
+
+Additionally, this project uses tree-sitter ABI 15, so any use of the Python, Go, Node, or Rust bindings must ensure ABI 15 compatibility. The same is true for Vim/Neovim.
 
 ## Build
 
@@ -37,6 +40,22 @@ vsce package
 ```
 
 and install .vsix file to your vscode.
+
+## Tests
+
+`cargo test` parses every egglog program in [`tree-sitter-egglog/test/corpus/`](tree-sitter-egglog/test/corpus) (copied/adapted from
+[egglog's test suite](https://github.com/egraphs-good/egglog/tree/main/tests)) and fails on any parse error.
+Between them, these files use every egglog 3.0 command, action, schedule and option keyword.
+
+To run the tree-sitter parser on those files directly (needs the `tree-sitter` CLI):
+
+```bash
+make -C tree-sitter-egglog test
+```
+
+It compares each program's syntax tree against the expected tree in the corpus, prints a diff for any that differ, and exits non-zero if any test fails.
+You can also run a single program's test with
+`cd tree-sitter-egglog && tree-sitter test --include map`.
 
 ### Note
 

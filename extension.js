@@ -62,7 +62,7 @@ function activate(context) {
         const relativeFile = document.uri.fsPath;
 
         let process_exec = new vscode.ProcessExecution("egglog", [
-          "--show", "desugared-egglog",
+          "--mode", "desugar",
           relativeFile
         ]);
 

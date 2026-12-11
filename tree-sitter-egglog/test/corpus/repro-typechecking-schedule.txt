@@ -1,0 +1,69 @@
+================================================================================
+repro-typechecking-schedule
+================================================================================
+
+(rule () ())
+
+;; This should type check
+(run-schedule 
+  (seq (run :until (= a 1))
+       (run :until (= a "s"))))
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (lparen)
+    (rparen)
+    (ws)
+    (lparen)
+    (rparen)
+    (rparen))
+  (ws)
+  (comment)
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (schedule
+      (lparen)
+      (ws)
+      (schedule
+        (lparen)
+        (ws)
+        (option
+          (ws)
+          (fact
+            (lparen)
+            (ws)
+            (expr
+              (ident))
+            (ws)
+            (expr
+              (literal
+                (num)))
+            (rparen)))
+        (rparen))
+      (ws)
+      (schedule
+        (lparen)
+        (ws)
+        (option
+          (ws)
+          (fact
+            (lparen)
+            (ws)
+            (expr
+              (ident))
+            (ws)
+            (expr
+              (literal
+                (string)))
+            (rparen)))
+        (rparen))
+      (rparen))
+    (rparen))
+  (ws))

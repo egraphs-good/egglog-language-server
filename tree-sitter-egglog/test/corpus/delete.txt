@@ -1,0 +1,122 @@
+================================================================================
+delete
+================================================================================
+
+(function foo (i64) i64 :no-merge)
+(set (foo 1) 7)
+(check (= (foo 1) 7))
+(delete (foo 1))
+(rule ((= x (foo 1))) ((panic "foo 1 was there!")))
+(run 1)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (schema
+      (lparen)
+      (type)
+      (rparen)
+      (ws)
+      (type))
+    (ws)
+    (option
+      (attribute))
+    (rparen))
+  (ws)
+  (command
+    (action
+      (lparen)
+      (ws)
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen))
+      (ws)
+      (expr
+        (literal
+          (num)))
+      (rparen)))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (fact
+      (lparen)
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (ws)
+          (expr
+            (literal
+              (num)))
+          (rparen)))
+      (ws)
+      (expr
+        (literal
+          (num)))
+      (rparen))
+    (rparen))
+  (ws)
+  (command
+    (action
+      (lparen)
+      (ws)
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen))
+      (rparen)))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (lparen)
+    (fact
+      (lparen)
+      (ws)
+      (expr
+        (ident))
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (ws)
+          (expr
+            (literal
+              (num)))
+          (rparen)))
+      (rparen))
+    (rparen)
+    (ws)
+    (lparen)
+    (action
+      (lparen)
+      (ws)
+      (string)
+      (rparen))
+    (rparen)
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (unum)
+    (rparen))
+  (ws))

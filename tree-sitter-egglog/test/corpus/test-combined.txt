@@ -1,0 +1,375 @@
+================================================================================
+test-combined
+================================================================================
+
+(relation edge (i64 i64))
+(relation path (i64 i64))
+
+
+(ruleset myrules1)
+(rule ((edge x y))
+      ((path x y))
+      :ruleset myrules1)
+(ruleset myrules2)
+(rule ((path x y) (edge y z))
+      ((path x z))
+      :ruleset myrules2)
+
+(unstable-combined-ruleset myrules-combined
+    myrules1 myrules2)
+
+
+(edge 0 1)
+(edge 1 2)
+(edge 2 3)
+(edge 2 4)
+
+(run-schedule
+  (repeat 3 myrules-combined))
+
+
+(check (path 0 1))
+(check (path 0 2))
+(check (path 0 3))
+(check (path 0 4))
+(check (path 1 2))
+(check (path 1 3))
+(check (path 1 4))
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (lparen)
+    (type)
+    (ws)
+    (type)
+    (rparen)
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (lparen)
+    (type)
+    (ws)
+    (type)
+    (rparen)
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (lparen)
+    (fact
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (ident))
+        (ws)
+        (expr
+          (ident))
+        (rparen)))
+    (rparen)
+    (ws)
+    (lparen)
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (ident))
+        (ws)
+        (expr
+          (ident))
+        (rparen)))
+    (rparen)
+    (ws)
+    (option
+      (attribute)
+      (ws)
+      (expr
+        (ident)))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (lparen)
+    (fact
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (ident))
+        (ws)
+        (expr
+          (ident))
+        (rparen)))
+    (ws)
+    (fact
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (ident))
+        (ws)
+        (expr
+          (ident))
+        (rparen)))
+    (rparen)
+    (ws)
+    (lparen)
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (ident))
+        (ws)
+        (expr
+          (ident))
+        (rparen)))
+    (rparen)
+    (ws)
+    (option
+      (attribute)
+      (ws)
+      (expr
+        (ident)))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (ident)
+    (ws)
+    (ident)
+    (rparen))
+  (ws)
+  (command
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen))))
+  (ws)
+  (command
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen))))
+  (ws)
+  (command
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen))))
+  (ws)
+  (command
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen))))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (schedule
+      (lparen)
+      (ws)
+      (unum)
+      (ws)
+      (schedule
+        (ident))
+      (rparen))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (fact
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen)))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (fact
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen)))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (fact
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen)))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (fact
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen)))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (fact
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen)))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (fact
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen)))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (fact
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen)))
+    (rparen))
+  (ws))

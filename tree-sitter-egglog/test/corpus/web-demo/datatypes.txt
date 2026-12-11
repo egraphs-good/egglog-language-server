@@ -1,0 +1,142 @@
+================================================================================
+web-demo/datatypes
+================================================================================
+
+(datatype*
+    (Math
+        (Add Math Math)
+        (Sum MathVec)
+        (B Bool))
+    (sort MathVec (Vec Math))
+    (Bool
+        (True)
+        (False)))
+
+(let $expr (Add (Sum (vec-of (B (True)) (B (False)))) (B (True))))
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (subdatatype
+      (lparen)
+      (ident)
+      (ws)
+      (variant
+        (lparen)
+        (ident)
+        (ws)
+        (type)
+        (ws)
+        (type)
+        (rparen))
+      (ws)
+      (variant
+        (lparen)
+        (ident)
+        (ws)
+        (type)
+        (rparen))
+      (ws)
+      (variant
+        (lparen)
+        (ident)
+        (ws)
+        (type)
+        (rparen))
+      (rparen))
+    (ws)
+    (subdatatype
+      (lparen)
+      (ws)
+      (ident)
+      (ws)
+      (container_sort
+        (lparen)
+        (type)
+        (ws)
+        (expr
+          (ident))
+        (rparen))
+      (rparen))
+    (ws)
+    (subdatatype
+      (lparen)
+      (ident)
+      (ws)
+      (variant
+        (lparen)
+        (ident)
+        (rparen))
+      (ws)
+      (variant
+        (lparen)
+        (ident)
+        (rparen))
+      (rparen))
+    (rparen))
+  (ws)
+  (command
+    (action
+      (lparen)
+      (ws)
+      (ident)
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (ws)
+          (expr
+            (callexpr
+              (lparen)
+              (ident)
+              (ws)
+              (expr
+                (callexpr
+                  (lparen)
+                  (ident)
+                  (ws)
+                  (expr
+                    (callexpr
+                      (lparen)
+                      (ident)
+                      (ws)
+                      (expr
+                        (callexpr
+                          (lparen)
+                          (ident)
+                          (rparen)))
+                      (rparen)))
+                  (ws)
+                  (expr
+                    (callexpr
+                      (lparen)
+                      (ident)
+                      (ws)
+                      (expr
+                        (callexpr
+                          (lparen)
+                          (ident)
+                          (rparen)))
+                      (rparen)))
+                  (rparen)))
+              (rparen)))
+          (ws)
+          (expr
+            (callexpr
+              (lparen)
+              (ident)
+              (ws)
+              (expr
+                (callexpr
+                  (lparen)
+                  (ident)
+                  (rparen)))
+              (rparen)))
+          (rparen)))
+      (rparen)))
+  (ws))

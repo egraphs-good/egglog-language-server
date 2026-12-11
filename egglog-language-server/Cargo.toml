@@ -2,6 +2,7 @@
 name = "egglog-language-server"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.90"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -9,7 +10,8 @@ edition = "2021"
 tokio = { version = "1.32.0", features = ["full"] }
 tower-lsp = "0.20.0"
 tree-sitter-egglog = { path = "../tree-sitter-egglog" }
-tree-sitter = "0.22.6"
-tree-sitter-highlight = "0.22.6"
+tree-sitter = "0.27.2"
+tree-sitter-highlight = "0.27.2"
+streaming-iterator = "0.1.9"
 dashmap = "5.5.1"
 anyhow = "1.0.75"

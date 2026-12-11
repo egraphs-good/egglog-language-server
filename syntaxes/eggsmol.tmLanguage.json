@@ -6,6 +6,9 @@
 			"include": "#command"
 		},
 		{
+			"include": "#attribute"
+		},
+		{
 			"include": "#ident"
 		},
 		{
@@ -23,7 +26,15 @@
 			"patterns": [
 				{
 					"name": "keyword.control",
-					"match": "\\b(birewrite|calc|check|clear|clear-rules|datatype|declare|define|delete|extract|fail|function|include|input|let|panic|pop|print-stats|print-size|print-table|print|push|query|relation|repeat|rewrite|rule|run-schedule|run|set|sort|union)\\b"
+					"match": "(?<=\\()\\s*(unstable-combined-ruleset|print-function|prove-exists|run-schedule|constructor|datatype\\*|print-stats|print-size|birewrite|datatype|function|relation|saturate|extract|include|rewrite|ruleset|subsume|delete|output|repeat|check|input|panic|prove|union|fail|push|rule|sort|let|pop|run|seq|set)(?=[\\s()]|$)"
+				}
+			]
+		},
+		"attribute": {
+			"patterns": [
+				{
+					"name": "entity.other.attribute-name",
+					"match": ":[^\\s();\"]*"
 				}
 			]
 		},
@@ -46,7 +57,13 @@
 		"string": {
 			"name": "string.quoted.double",
 			"begin": "\"",
-			"end": "\""
+			"end": "\"",
+			"patterns": [
+				{
+					"name": "constant.character.escape",
+					"match": "\\\\."
+				}
+			]
 		},
 		"linecomment": {
 			"patterns": [

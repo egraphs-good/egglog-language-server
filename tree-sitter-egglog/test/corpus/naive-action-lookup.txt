@@ -1,0 +1,260 @@
+================================================================================
+naive-action-lookup
+================================================================================
+
+; `:naive` widens a rule's contexts to Read/Full and skips the "no function
+; lookups in actions" check, so the RHS may read the database — including
+; function-table lookups. Unlike `:unsafe-seminaive` it re-matches the whole
+; database every iteration, so the read is safe. Function lookups in actions
+; aren't representable in the term/proof encoding, so this only runs on the
+; default backend.
+
+(function f (i64) i64 :merge (max old new))
+(set (f 1) 100)
+(set (f 2) 200)
+
+(function result (i64) i64 :merge (max old new))
+(relation trigger (i64))
+
+(rule ((trigger ?x))
+      ((set (result ?x) (f ?x)))
+      :naive)
+
+(trigger 1)
+(trigger 2)
+(run 1)
+
+(check (= (result 1) 100))
+(check (= (result 2) 200))
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (comment)
+  (ws)
+  (comment)
+  (ws)
+  (comment)
+  (ws)
+  (comment)
+  (ws)
+  (comment)
+  (ws)
+  (comment)
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (schema
+      (lparen)
+      (type)
+      (rparen)
+      (ws)
+      (type))
+    (ws)
+    (option
+      (attribute)
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (ws)
+          (expr
+            (ident))
+          (ws)
+          (expr
+            (ident))
+          (rparen))))
+    (rparen))
+  (ws)
+  (command
+    (action
+      (lparen)
+      (ws)
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen))
+      (ws)
+      (expr
+        (literal
+          (num)))
+      (rparen)))
+  (ws)
+  (command
+    (action
+      (lparen)
+      (ws)
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen))
+      (ws)
+      (expr
+        (literal
+          (num)))
+      (rparen)))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (schema
+      (lparen)
+      (type)
+      (rparen)
+      (ws)
+      (type))
+    (ws)
+    (option
+      (attribute)
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (ws)
+          (expr
+            (ident))
+          (ws)
+          (expr
+            (ident))
+          (rparen))))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (lparen)
+    (type)
+    (rparen)
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (lparen)
+    (fact
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (ident))
+        (rparen)))
+    (rparen)
+    (ws)
+    (lparen)
+    (action
+      (lparen)
+      (ws)
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (ident))
+        (rparen))
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (ws)
+          (expr
+            (ident))
+          (rparen)))
+      (rparen))
+    (rparen)
+    (ws)
+    (option
+      (attribute))
+    (rparen))
+  (ws)
+  (command
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen))))
+  (ws)
+  (command
+    (action
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen))))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (unum)
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (fact
+      (lparen)
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (ws)
+          (expr
+            (literal
+              (num)))
+          (rparen)))
+      (ws)
+      (expr
+        (literal
+          (num)))
+      (rparen))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (fact
+      (lparen)
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (ws)
+          (expr
+            (literal
+              (num)))
+          (rparen)))
+      (ws)
+      (expr
+        (literal
+          (num)))
+      (rparen))
+    (rparen))
+  (ws))

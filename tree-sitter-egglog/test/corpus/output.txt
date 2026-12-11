@@ -1,0 +1,71 @@
+================================================================================
+output
+================================================================================
+
+; Adapted from egglog tests/no_panic.rs (file_io_errors)
+(sort Math)
+(constructor Num (i64) Math)
+(let $y (Num 7))
+(output "/tmp/egglog_out_xyz.txt" $y (Num 8))
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (comment)
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (schema
+      (lparen)
+      (type)
+      (rparen)
+      (ws)
+      (type))
+    (rparen))
+  (ws)
+  (command
+    (action
+      (lparen)
+      (ws)
+      (ident)
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (ws)
+          (expr
+            (literal
+              (num)))
+          (rparen)))
+      (rparen)))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (string)
+    (ws)
+    (expr
+      (ident))
+    (ws)
+    (expr
+      (callexpr
+        (lparen)
+        (ident)
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen)))
+    (rparen))
+  (ws))

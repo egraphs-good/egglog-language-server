@@ -1,0 +1,137 @@
+================================================================================
+web-demo/push-pop
+================================================================================
+
+(function foo () i64 :merge (max old new))
+
+(set (foo) 1)
+(check (= (foo) 1))
+
+(push)
+(set (foo) 2)
+(check (= (foo) 2))
+(pop)
+
+(check (= (foo) 1))
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (ident)
+    (ws)
+    (schema
+      (lparen)
+      (rparen)
+      (ws)
+      (type))
+    (ws)
+    (option
+      (attribute)
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (ws)
+          (expr
+            (ident))
+          (ws)
+          (expr
+            (ident))
+          (rparen))))
+    (rparen))
+  (ws)
+  (command
+    (action
+      (lparen)
+      (ws)
+      (callexpr
+        (lparen)
+        (ident)
+        (rparen))
+      (ws)
+      (expr
+        (literal
+          (num)))
+      (rparen)))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (fact
+      (lparen)
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (rparen)))
+      (ws)
+      (expr
+        (literal
+          (num)))
+      (rparen))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (rparen))
+  (ws)
+  (command
+    (action
+      (lparen)
+      (ws)
+      (callexpr
+        (lparen)
+        (ident)
+        (rparen))
+      (ws)
+      (expr
+        (literal
+          (num)))
+      (rparen)))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (fact
+      (lparen)
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (rparen)))
+      (ws)
+      (expr
+        (literal
+          (num)))
+      (rparen))
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (rparen))
+  (ws)
+  (command
+    (lparen)
+    (ws)
+    (fact
+      (lparen)
+      (ws)
+      (expr
+        (callexpr
+          (lparen)
+          (ident)
+          (rparen)))
+      (ws)
+      (expr
+        (literal
+          (num)))
+      (rparen))
+    (rparen))
+  (ws))
