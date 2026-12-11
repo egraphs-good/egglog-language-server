@@ -2,25 +2,71 @@ name: Rust
 
 on:
   push:
-    branches: [ "master" ]
+    branches: [master]
   pull_request:
-    branches: [ "master" ]
+    branches: [master]
+  workflow_call:
+    inputs:
+      upload-vsix:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
   build:
-
     runs-on: ubuntu-latest
-
     steps:
-    - uses: actions/checkout@v3
-    - name: Build
-      run: cargo build --verbose
-    - name: Run tests
-      run: cargo test --verbose
-    - name: Run clippy
-      run: cargo clippy
-    - name: Run rustfmt
-      run: cargo fmt --all -- --check
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - name: Build
+        run: cargo build --locked
+      - name: Run tests
+        run: cargo test --locked
+      - name: Run clippy
+        run: cargo clippy --locked --all-targets
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+  tree-sitter-and-extension:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tree-sitter-egglog/package-lock.json
+      - name: Check the Node binding and tree-sitter corpus
+        working-directory: tree-sitter-egglog
+        run: |
+          npm ci
+          npm test
+          make test TS=./node_modules/.bin/tree-sitter
+          make -B src/parser.c TS=./node_modules/.bin/tree-sitter
+          git diff --exit-code -- src
+      - name: Package the extension
+        id: package
+        run: |
+          npm ci
+          node --check extension.js
+          version=$(node -p 'require("./package.json").version')
+          vsix="egglog-language-${version}.vsix"
+          npx --yes @vscode/vsce@4.1.1 package --out "$vsix"
+          echo "path=$vsix" >> "$GITHUB_OUTPUT"
+      - name: Upload the verified VSIX
+        if: inputs.upload-vsix
+        uses: actions/upload-artifact@v4
+        with:
+          name: egglog-vsix
+          path: ${{ steps.package.outputs.path }}
+          if-no-files-found: error
