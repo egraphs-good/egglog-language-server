@@ -13,15 +13,18 @@ const TYPE_DEFINITIONS: &[&str] = &[
     r#"(command "datatype*" (subdatatype (ident) @name))"#,
 ];
 
-/// Tree-sitter patterns for top-level commands that define a function, constructor,
-/// global, or ruleset. `@name` captures its name.
-const IDENT_DEFINITIONS: &[&str] = &[
+/// Tree-sitter patterns for definitions that can be used in call position.
+const CALLABLE_DEFINITIONS: &[&str] = &[
     r#"(command "datatype" (variant (ident) @name))"#,
     r#"(command "datatype*" (subdatatype (variant (ident) @name)))"#,
     r#"(command "relation" (ident) @name)"#,
     r#"(command "function" (ident) @name)"#,
     r#"(command "constructor" (ident) @name)"#,
     r#"(command "primitive" (ident) @name)"#,
+];
+
+/// Tree-sitter patterns for identifiers that do not name a callee.
+const NON_CALLABLE_IDENT_DEFINITIONS: &[&str] = &[
     r#"(command "let-scheduler" (ident) @name)"#,
     r#"(command . (action "let" (ident) @name))"#,
     r#"(command "ruleset" (ident) @name)"#,
@@ -90,7 +93,10 @@ impl SrcTree {
         &self.tree
     }
 
-    fn declarations<'a>(&'a self, patterns: &[&str]) -> Vec<(Node<'a>, Node<'a>)> {
+    fn declarations(
+        &self,
+        patterns: impl IntoIterator<Item = &'static str>,
+    ) -> Vec<(Node<'_>, Node<'_>)> {
         // Only root commands and the explicit bodies of wrappers share global
         // scope. Walk this scope once; Node::parent would rescan root siblings
         // for every declaration.
@@ -108,7 +114,7 @@ impl SrcTree {
 
         let language = tree_sitter::Language::new(tree_sitter_egglog::LANGUAGE);
         patterns
-            .iter()
+            .into_iter()
             .flat_map(|pattern| {
                 let query = Query::new(&language, &format!("{pattern} @command")).unwrap();
                 let name_index = query.capture_index_for_name("name").unwrap();
@@ -127,7 +133,7 @@ impl SrcTree {
             .collect()
     }
 
-    fn query_names(&self, patterns: &[&str]) -> Vec<String> {
+    fn query_names(&self, patterns: impl IntoIterator<Item = &'static str>) -> Vec<String> {
         self.declarations(patterns)
             .into_iter()
             .map(|(name, _)| name.utf8_text(self.src.as_bytes()).unwrap().to_string())
@@ -135,12 +141,17 @@ impl SrcTree {
     }
 
     pub fn global_types(&self) -> Vec<String> {
-        self.query_names(TYPE_DEFINITIONS)
+        self.query_names(TYPE_DEFINITIONS.iter().copied())
     }
 
     // names for other than types
     pub fn global_idents(&self) -> Vec<String> {
-        self.query_names(IDENT_DEFINITIONS)
+        self.query_names(
+            CALLABLE_DEFINITIONS
+                .iter()
+                .chain(NON_CALLABLE_IDENT_DEFINITIONS)
+                .copied(),
+        )
     }
 
     pub fn globals_all(&self) -> Vec<String> {
@@ -309,10 +320,18 @@ impl SrcTree {
         diagnostics
     }
 
-    pub fn definition(&self, ident: &str) -> Option<Node<'_>> {
-        [TYPE_DEFINITIONS, IDENT_DEFINITIONS]
+    pub fn definition(&self, ident: &str, callable_only: bool) -> Option<Node<'_>> {
+        let groups: &[_] = if callable_only {
+            &[CALLABLE_DEFINITIONS]
+        } else {
+            &[
+                TYPE_DEFINITIONS,
+                CALLABLE_DEFINITIONS,
+                NON_CALLABLE_IDENT_DEFINITIONS,
+            ]
+        };
+        self.declarations(groups.iter().copied().flatten().copied())
             .into_iter()
-            .flat_map(|patterns| self.declarations(patterns))
             .find_map(|(name, command)| {
                 (name.utf8_text(self.src.as_bytes()).unwrap() == ident).then_some(command)
             })
@@ -791,7 +810,7 @@ fn test_definition() {
     fn def(src: &str, ident: &str) -> Option<String> {
         let src_tree = SrcTree::new(src.to_string());
         src_tree
-            .definition(ident)
+            .definition(ident, false)
             .map(|n| n.utf8_text(src.as_bytes()).unwrap().to_string())
     }
 
@@ -863,11 +882,11 @@ fn experimental_declarations() {
         ("bump", "(primitive bump i64 i64 (+ _0 1))"),
         ("persistent", "(let-scheduler persistent (back-off))"),
     ] {
-        let declaration = src_tree.definition(name).unwrap();
+        let declaration = src_tree.definition(name, false).unwrap();
         assert_eq!(declaration.utf8_text(src.as_bytes()).unwrap(), command);
     }
-    assert!(src_tree.definition("local").is_none());
-    assert!(src_tree.definition("Hidden").is_none());
+    assert!(src_tree.definition("local", false).is_none());
+    assert!(src_tree.definition("Hidden", false).is_none());
 }
 
 #[test]

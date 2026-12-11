@@ -19,7 +19,25 @@
         "vscode": "^1.75.0"
     },
     "main": "./extension.js",
+    "capabilities": {
+        "untrustedWorkspaces": {
+            "supported": "limited",
+            "description": "Run, Desugar, Dot Preview, and hover desugaring are disabled in Restricted Mode. Syntax diagnostics, highlighting, formatting, completion, and go-to-definition remain available.",
+            "restrictedConfigurations": ["egglog.executablePath"]
+        }
+    },
     "contributes": {
+        "configuration": {
+            "title": "Egglog",
+            "properties": {
+                "egglog.executablePath": {
+                    "type": "string",
+                    "default": "egglog",
+                    "scope": "machine-overridable",
+                    "description": "Egglog executable name on PATH (such as egglog-experimental) or an absolute path. Reload the window after changing this setting or granting Workspace Trust to update hover desugaring."
+                }
+            }
+        },
         "languages": [
             {
                 "id": "egglog",
