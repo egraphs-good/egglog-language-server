@@ -52,6 +52,9 @@ jobs:
   marketplace:
     needs: verify-and-package
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/setup-node@v4
         with:
@@ -61,14 +64,7 @@ jobs:
           name: egglog-vsix
           path: dist
       - name: Publish to the VS Code Marketplace
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: |
-          if [[ -z "$VSCE_PAT" ]]; then
-            echo "Configure VSCE_PAT to publish to the VS Code Marketplace." >&2
-            exit 1
-          fi
-          npx --yes @vscode/vsce@4.1.1 publish --packagePath dist/*.vsix
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath dist/*.vsix
 
   open-vsx:
     needs: verify-and-package

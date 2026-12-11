@@ -5,16 +5,16 @@ The extension ID is `egraphs-good.egglog-language`. The first release is
 
 ## One-time setup
 
-1. Create the `egraphs-good` publisher in the [Visual Studio Marketplace publisher portal](https://marketplace.visualstudio.com/manage)
-   if needed, and ensure the account that will publish has access to it.
-2. Create an Azure DevOps personal access token for **All accessible organizations**
-   with **Marketplace > Manage**. Add it as the repository's
-   `VSCE_PAT` [GitHub Actions secret](https://github.com/egraphs-good/egglog-language-server/settings/secrets/actions).
-   See the [VS Code publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension).
-3. For Open VSX, set up the `egraphs-good` namespace and a publishing token
-   using the [Open VSX publishing guide](https://github.com/eclipse-openvsx/openvsx/wiki/Publishing-Extensions).
-   Add that token as `OVSX_PAT` in the same repository settings. Without it,
-   the workflow skips Open VSX.
+1. In the [Visual Studio Marketplace publisher portal](https://marketplace.visualstudio.com/manage),
+   open the `egraphs-good` publisher and create a Trusted Publishing policy.
+   Use **GitHub Actions**, repository owner `egraphs-good`, repository
+   `egglog-language-server`, and workflow `release.yml`. Leave the environment
+   field empty. The workflow obtains a short-lived publishing credential via
+   OIDC. See the [VS Code publishing guide](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing).
+2. For optional Open VSX publishing, set up the `egraphs-good` namespace and a
+   publishing token using the [Open VSX publishing guide](https://github.com/eclipse-openvsx/openvsx/wiki/Publishing-Extensions).
+   Add it as `OVSX_PAT` in the [repository's Actions secrets](https://github.com/egraphs-good/egglog-language-server/settings/secrets/actions).
+   The workflow skips Open VSX when that secret is unset.
 
 ## Publish a version
 
