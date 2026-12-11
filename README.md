@@ -1,6 +1,8 @@
 # egglog language server
 
-A language server and VScode extension for [egglog](https://github.com/egraphs-good/egglog).
+A language server and VS Code extension for [Egglog](https://github.com/egraphs-good/egglog)
+3.0+ and the [egglog-experimental](https://github.com/egraphs-good/egglog-experimental)
+syntax.
 
 ## Features
 
@@ -23,29 +25,33 @@ A language server and VScode extension for [egglog](https://github.com/egraphs-g
 - rust 1.90 or newer
 - cargo
 - egglog 3.0 or newer: `cargo install egglog`
-- `npm install -g @vscode/vsce`
 
-To make this extension fully functional, you need to
-install the `egglog` command on your $PATH.
+The extension uses `egglog` from `PATH` by default. To run an experimental or
+custom build, set `egglog.executablePath` to `egglog-experimental` or an absolute
+path. Reload the VS Code window after changing the setting or trusting a
+workspace so hover picks up the change. Run, Desugar, Dot preview, and hover desugaring require a trusted
+workspace. Syntax diagnostics and editor navigation also work in Restricted Mode.
 
 Additionally, this project uses tree-sitter ABI 15, so any use of the Python, Go, Node, or Rust bindings must ensure ABI 15 compatibility. The same is true for Vim/Neovim.
 
 ## Build
 
-Install from [Marketplace](https://marketplace.visualstudio.com/items?itemName=hatookov.egglog-language). Or
+After the first release, install [Egglog from the VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=egraphs-good.egglog-language).
+Egglog versions before 3.0 can use the [legacy extension](https://marketplace.visualstudio.com/items?itemName=hatookov.egglog-language)
+while it remains available. To build a VSIX locally with Node.js 24:
 
 ```bash
-npm i
-vsce package
+npm ci
+npx --yes @vscode/vsce@4.1.1 package
 ```
 
-and install .vsix file to your vscode.
+Install the resulting `.vsix` in VS Code. See [RELEASE.md](RELEASE.md) for publishing.
 
 ## Tests
 
 `cargo test` parses every egglog program in [`tree-sitter-egglog/test/corpus/`](tree-sitter-egglog/test/corpus) (copied/adapted from
 [egglog's test suite](https://github.com/egraphs-good/egglog/tree/main/tests)) and fails on any parse error.
-Between them, these files use every egglog 3.0 command, action, schedule and option keyword.
+The corpus includes core Egglog 3.0 and experimental syntax fixtures.
 
 To run the tree-sitter parser on those files directly (needs the `tree-sitter` CLI):
 

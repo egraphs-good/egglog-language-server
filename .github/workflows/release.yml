@@ -1,0 +1,93 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  validate-tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check tag against the extension version
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Expected tag v$version, got $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+
+  verify-and-package:
+    needs: validate-tag
+    uses: ./.github/workflows/rust.yml
+    with:
+      upload-vsix: true
+
+  github-release:
+    needs: verify-and-package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: egglog-vsix
+          path: dist
+      - name: Attach the VSIX to the GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.vsix
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+
+  marketplace:
+    needs: verify-and-package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: egglog-vsix
+          path: dist
+      - name: Publish to the VS Code Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          if [[ -z "$VSCE_PAT" ]]; then
+            echo "Configure VSCE_PAT to publish to the VS Code Marketplace." >&2
+            exit 1
+          fi
+          npx --yes @vscode/vsce@4.1.1 publish --packagePath dist/*.vsix
+
+  open-vsx:
+    needs: verify-and-package
+    runs-on: ubuntu-latest
+    env:
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}
+    steps:
+      - uses: actions/setup-node@v4
+        if: env.OVSX_PAT != ''
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        if: env.OVSX_PAT != ''
+        with:
+          name: egglog-vsix
+          path: dist
+      - name: Publish to Open VSX
+        if: env.OVSX_PAT != ''
+        run: npx --yes ovsx@1.5.0 publish dist/*.vsix
+      - name: Report skipped publication
+        if: env.OVSX_PAT == ''
+        run: echo "OVSX_PAT is unset. Skipping Open VSX."
