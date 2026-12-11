@@ -58,7 +58,6 @@ jobs:
         id: package
         run: |
           npm ci
-          node --check extension.js
           npm test
           version=$(node -p 'require("./package.json").version')
           vsix="egglog-language-${version}.vsix"

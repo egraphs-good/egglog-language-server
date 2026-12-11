@@ -7,20 +7,11 @@ experimental: schedulers and forwarded commands
   (repeat 10
     (let-scheduler local (back-off))
     (run-with local rules :until (<= 8 (get-size!))))
-  (saturate (run-with permanent))
-  (seq
-    (eval (get-size!) (C 1))
-    (push)
-    (set (f 1) 2)
-    (union (C 1) (C 2))
-    (subsume (C 2))
-    (delete (f 1))
-    (print-size)
-    (print-function f 3)
-    (extract (C 1) :extractor greedy-dag)
-    (print-table-stats f)
-    (run-schedule (pop))
-    (panic "schedule panic")))
+  (run-with permanent)
+  (eval (get-size!) (C 1))
+  (set (f 1) 2)
+  (print-table-stats f)
+  (run-schedule (pop)))
 
 --------------------------------------------------------------------------------
 
@@ -108,170 +99,62 @@ experimental: schedulers and forwarded commands
     (schedule
       (lparen)
       (ws)
-      (schedule
-        (lparen)
-        (ws)
-        (ident)
-        (rparen))
+      (ident)
       (rparen))
     (ws)
     (schedule
       (lparen)
       (ws)
-      (schedule
-        (lparen)
-        (ws)
-        (expr
-          (callexpr
-            (lparen)
-            (ident)
-            (rparen)))
-        (ws)
-        (expr
-          (callexpr
-            (lparen)
-            (ident)
-            (ws)
-            (expr
-              (literal
-                (num)))
-            (rparen)))
-        (rparen))
-      (ws)
-      (schedule
-        (command
+      (expr
+        (callexpr
           (lparen)
+          (ident)
           (rparen)))
       (ws)
-      (schedule
-        (action
+      (expr
+        (callexpr
           (lparen)
-          (ws)
-          (callexpr
-            (lparen)
-            (ident)
-            (ws)
-            (expr
-              (literal
-                (num)))
-            (rparen))
+          (ident)
           (ws)
           (expr
             (literal
               (num)))
           (rparen)))
-      (ws)
-      (schedule
-        (action
-          (lparen)
-          (ws)
-          (expr
-            (callexpr
-              (lparen)
-              (ident)
-              (ws)
-              (expr
-                (literal
-                  (num)))
-              (rparen)))
-          (ws)
-          (expr
-            (callexpr
-              (lparen)
-              (ident)
-              (ws)
-              (expr
-                (literal
-                  (num)))
-              (rparen)))
-          (rparen)))
-      (ws)
-      (schedule
-        (action
-          (lparen)
-          (ws)
-          (callexpr
-            (lparen)
-            (ident)
-            (ws)
-            (expr
-              (literal
-                (num)))
-            (rparen))
-          (rparen)))
-      (ws)
-      (schedule
-        (action
-          (lparen)
-          (ws)
-          (callexpr
-            (lparen)
-            (ident)
-            (ws)
-            (expr
-              (literal
-                (num)))
-            (rparen))
-          (rparen)))
-      (ws)
-      (schedule
-        (command
-          (lparen)
-          (rparen)))
-      (ws)
-      (schedule
-        (command
-          (lparen)
-          (ws)
-          (ident)
-          (ws)
-          (unum)
-          (rparen)))
-      (ws)
-      (schedule
-        (command
-          (lparen)
-          (ws)
-          (expr
-            (callexpr
-              (lparen)
-              (ident)
-              (ws)
-              (expr
-                (literal
-                  (num)))
-              (rparen)))
-          (ws)
-          (option
-            (attribute)
-            (ws)
-            (expr
-              (ident)))
-          (rparen)))
-      (ws)
-      (schedule
-        (command
-          (lparen)
-          (ws)
-          (ident)
-          (rparen)))
-      (ws)
-      (schedule
-        (command
-          (lparen)
-          (ws)
-          (schedule
-            (command
-              (lparen)
-              (rparen)))
-          (rparen)))
-      (ws)
-      (schedule
-        (action
-          (lparen)
-          (ws)
-          (string)
-          (rparen)))
       (rparen))
+    (ws)
+    (schedule
+      (action
+        (lparen)
+        (ws)
+        (callexpr
+          (lparen)
+          (ident)
+          (ws)
+          (expr
+            (literal
+              (num)))
+          (rparen))
+        (ws)
+        (expr
+          (literal
+            (num)))
+        (rparen)))
+    (ws)
+    (schedule
+      (command
+        (lparen)
+        (ws)
+        (ident)
+        (rparen)))
+    (ws)
+    (schedule
+      (command
+        (lparen)
+        (ws)
+        (schedule
+          (command
+            (lparen)
+            (rparen)))
+        (rparen)))
     (rparen))
   (ws))

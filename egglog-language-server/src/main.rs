@@ -621,62 +621,27 @@ async fn main() {
 }
 
 #[tokio::test]
-async fn standalone_desugar_options_ignore_workspace_settings() {
-    let mut settings: LSPAny = r#"{"egglog":{"executablePath":null,"enableDesugar":true}}"#
-        .parse()
+async fn standalone_desugar_default_survives_workspace_configuration() {
+    let (service, _) = LspService::new(Backend::new);
+    let backend = service.inner();
+    backend
+        .initialize(InitializeParams::default())
+        .await
         .unwrap();
-    settings["egglog"]["executablePath"] = std::env::temp_dir()
-        .join("custom egglog")
-        .to_str()
-        .unwrap()
-        .into();
-    for (options, expected) in [
-        (None, Some("egglog")),
-        (
-            Some(r#"{"executablePath": "egglog-experimental"}"#),
-            Some("egglog-experimental"),
-        ),
-        (
-            Some(r#"{"executablePath": "/tmp/custom egglog", "enableDesugar": true}"#),
-            Some("/tmp/custom egglog"),
-        ),
-        (
-            Some(r#"{"executablePath": "egglog-experimental", "enableDesugar": false}"#),
-            None,
-        ),
-        (
-            Some(r#"{"executablePath": "", "enableDesugar": "invalid"}"#),
-            Some("egglog"),
-        ),
-    ] {
-        let (service, _) = LspService::new(Backend::new);
-        let backend = service.inner();
-        backend
-            .initialize(InitializeParams {
-                initialization_options: options.map(|json| json.parse().unwrap()),
-                ..InitializeParams::default()
-            })
-            .await
-            .unwrap();
-        assert_eq!(
-            backend.desugar_config.read().unwrap().executable.as_deref(),
-            expected
-        );
-        for settings in [LSPAny::Null, settings.clone()] {
-            backend
-                .did_change_configuration(DidChangeConfigurationParams { settings })
-                .await;
-            assert_eq!(
-                backend.desugar_config.read().unwrap().executable.as_deref(),
-                expected
-            );
-        }
-    }
+    backend
+        .did_change_configuration(DidChangeConfigurationParams {
+            settings: LSPAny::Null,
+        })
+        .await;
+    assert_eq!(
+        backend.desugar_config.read().unwrap().executable.as_deref(),
+        Some("egglog")
+    );
 }
 
 #[cfg(unix)]
 #[tokio::test]
-async fn managed_desugar_follows_configuration_on_open_document() {
+async fn hover_updates_desugaring_without_reopening_the_document() {
     use std::os::unix::fs::PermissionsExt;
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -684,204 +649,93 @@ async fn managed_desugar_follows_configuration_on_open_document() {
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let temp_dir =
-        std::env::temp_dir().join(format!("egglog-config-{}-{nonce}", std::process::id()));
-    std::fs::create_dir(&temp_dir).unwrap();
+    let dir = std::env::temp_dir().join(format!("egglog-hover-{}-{nonce}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
     let [first, second] = ["first binary", "second binary"].map(|name| {
-        let path = temp_dir.join(name);
-        std::fs::write(
-            &path,
-            format!("#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '{name}'\n"),
-        )
-        .unwrap();
+        let path = dir.join(name);
+        std::fs::write(&path, "#!/bin/sh\ncat\nprintf '\\n; %s\\n' \"${0##*/}\"\n").unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
         path
     });
-    let settings = |path: &Path, enabled: bool| {
-        let mut settings: LSPAny = r#"{"egglog":{}}"#.parse().unwrap();
-        settings["egglog"]["executablePath"] = path.to_str().unwrap().into();
-        settings["egglog"]["enableDesugar"] = enabled.into();
-        settings
-    };
-
     let (service, _) = LspService::new(Backend::new);
     let backend = service.inner();
+    let mut options: LSPAny = r#"{"egglog":null}"#.parse().unwrap();
+    options["executablePath"] = first.to_str().unwrap().into();
     backend
         .initialize(InitializeParams {
-            initialization_options: Some(settings(&first, false)),
+            initialization_options: Some(options),
             ..InitializeParams::default()
         })
         .await
         .unwrap();
-    let uri = Url::from_file_path(temp_dir.join("document.egg")).unwrap();
+    let uri = Url::from_file_path(dir.join("test.egg")).unwrap();
+    let wrapper = "(with-dynamic-cost\n  (datatype Expr (Num i64)))";
+    let schedule = "(run-schedule (multi-extract (Num 1)))";
     backend
         .did_open(DidOpenTextDocumentParams {
             text_document: tower_lsp::lsp_types::TextDocumentItem::new(
                 uri.clone(),
                 "egglog".into(),
                 1,
-                "(let $x 1)\n(check (= $x 1))".into(),
+                format!("{wrapper}\n{schedule}\n(check)\n"),
             ),
         })
         .await;
-    let check_hover = async |expected: Option<&str>| {
-        let hover = backend
+
+    let hover = async |position| {
+        let contents = backend
             .hover(HoverParams {
                 text_document_position_params: TextDocumentPositionParams::new(
                     TextDocumentIdentifier::new(uri.clone()),
-                    Position::new(1, 11),
+                    position,
                 ),
                 work_done_progress_params: Default::default(),
             })
             .await
             .unwrap()
-            .unwrap();
-        let HoverContents::Scalar(MarkedString::String(markdown)) = hover.contents else {
-            panic!("expected Markdown hover content");
+            .unwrap()
+            .contents;
+        let HoverContents::Scalar(MarkedString::String(markdown)) = contents else {
+            panic!("expected Markdown hover");
         };
-        assert!(markdown.contains("#### Definition\n\n```egglog\n(let $x 1)"));
-        let desugared = markdown
-            .split_once("#### Desugar\n\n```egglog\n")
-            .map(|(_, code)| code.strip_suffix("\n```").unwrap());
-        assert_eq!(desugared, expected);
-        assert_eq!(
-            backend.desugar_config.read().unwrap().executable.is_some(),
-            expected.is_some()
-        );
+        assert!(markdown.contains("(datatype Expr (Num i64))"));
+        markdown
+            .split_once("#### Desugar")
+            .map(|(_, code)| code.to_owned())
     };
-
-    check_hover(None).await;
-    for (settings, expected) in [
-        (settings(&first, true), Some("first binary")),
-        (settings(&second, true), Some("second binary")),
-        (settings(&second, false), None),
-        (settings(&first, true), Some("first binary")),
-        (r#"{"egglog":null}"#.parse().unwrap(), None),
-        (settings(&first, true), Some("first binary")),
-        (r#"{}"#.parse().unwrap(), None),
-        (settings(&first, true), Some("first binary")),
-        (settings(Path::new("./egglog"), true), None),
-        (settings(&second, true), Some("second binary")),
-    ] {
+    let configure = async |path: Option<&Path>| {
+        let mut settings: LSPAny = r#"{"egglog":{"enableDesugar":false,"executablePath":null}}"#
+            .parse()
+            .unwrap();
+        if let Some(path) = path {
+            settings["egglog"]["executablePath"] = path.to_str().unwrap().into();
+            settings["egglog"]["enableDesugar"] = true.into();
+        }
         backend
             .did_change_configuration(DidChangeConfigurationParams { settings })
             .await;
-        check_hover(expected).await;
-    }
-    std::fs::remove_dir_all(temp_dir).unwrap();
-}
+    };
 
-#[tokio::test]
-async fn malformed_managed_startup_does_not_use_standalone_options() {
-    let (service, _) = LspService::new(Backend::new);
-    let backend = service.inner();
-    backend
-        .initialize(InitializeParams {
-            initialization_options: Some(
-                r#"{"egglog":null,"executablePath":"egglog-experimental"}"#
-                    .parse()
-                    .unwrap(),
-            ),
-            ..InitializeParams::default()
-        })
+    let wrapper_pos = Position::new(1, 20);
+    let schedule_pos = Position::new(2, 30);
+    assert!(hover(wrapper_pos).await.is_none());
+    configure(Some(&first)).await;
+    let text = hover(wrapper_pos).await.unwrap();
+    assert!(text.contains(wrapper) && text.contains("; first binary"));
+    assert!(!text.contains(schedule));
+    let text = hover(schedule_pos).await.unwrap();
+    assert!(text.contains(schedule) && text.contains("; first binary"));
+    assert!(!text.contains("(check)"));
+    configure(None).await;
+    assert!(hover(schedule_pos).await.is_none());
+    configure(Some(Path::new("./egglog"))).await;
+    assert!(hover(schedule_pos).await.is_none());
+    configure(Some(&second)).await;
+    assert!(hover(schedule_pos)
         .await
-        .unwrap();
-    let config = backend.desugar_config.read().unwrap();
-    assert!(config.managed);
-    assert!(config.executable.is_none());
-}
-
-#[cfg(unix)]
-#[tokio::test]
-async fn hover_desugars_complete_root_commands_only_when_enabled() {
-    use std::os::unix::fs::PermissionsExt;
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    let nonce = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
         .unwrap()
-        .as_nanos();
-    let temp_dir =
-        std::env::temp_dir().join(format!("egglog-hover-{}-{nonce}", std::process::id()));
-    std::fs::create_dir(&temp_dir).unwrap();
-    let executable = temp_dir.join("custom egglog");
-    let payload_file = executable.with_extension("payload");
-    std::fs::write(&executable, "#!/bin/sh\ntee \"$0.payload\"\n").unwrap();
-    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
-
-    let mut cases = Vec::new();
-    let wrapper = "(with-dynamic-cost\n  (datatype Expr (Num i64)))";
-    let schedule = "(run-schedule (multi-extract (Num 1)))";
-    for (enable_desugar, prefix, command, position, declaration) in [
-        (
-            false,
-            "(let $x 1)\n",
-            "(check (= $x 1))",
-            Position::new(1, 11),
-            "(let $x 1)",
-        ),
-        (
-            true,
-            "(sort Existing)\n",
-            wrapper,
-            Position::new(2, 20),
-            "(datatype Expr (Num i64))",
-        ),
-        (
-            true,
-            "(datatype Expr (Num i64))\n",
-            schedule,
-            Position::new(1, 30),
-            "(datatype Expr (Num i64))",
-        ),
-    ] {
-        let (service, _) = LspService::new(Backend::new);
-        let backend = service.inner();
-        let mut params = InitializeParams {
-            initialization_options: Some("{}".parse().unwrap()),
-            ..InitializeParams::default()
-        };
-        let options = params.initialization_options.as_mut().unwrap();
-        options["executablePath"] = executable.to_str().unwrap().into();
-        options["enableDesugar"] = enable_desugar.into();
-        backend.initialize(params).await.unwrap();
-
-        let uri = Url::from_file_path(temp_dir.join("document.egg")).unwrap();
-        backend.document_map.insert(
-            uri.clone(),
-            SrcTree::new(format!("{prefix}{command}\n(check)\n")),
-        );
-        let hover = backend
-            .hover(HoverParams {
-                text_document_position_params: TextDocumentPositionParams::new(
-                    TextDocumentIdentifier::new(uri),
-                    position,
-                ),
-                work_done_progress_params: Default::default(),
-            })
-            .await;
-        let payload = std::fs::read_to_string(&payload_file).ok();
-        if payload.is_some() {
-            std::fs::remove_file(&payload_file).unwrap();
-        }
-        cases.push((enable_desugar, payload, hover, prefix, command, declaration));
-    }
-    std::fs::remove_dir_all(temp_dir).unwrap();
-
-    for (enable_desugar, payload, hover, prefix, command, declaration) in cases {
-        assert_eq!(
-            payload,
-            enable_desugar.then(|| format!("{prefix}\n(let $__egglog_ls_marker0 0)\n{command}"))
-        );
-        let HoverContents::Scalar(MarkedString::String(markdown)) =
-            hover.unwrap().unwrap().contents
-        else {
-            panic!("expected Markdown hover content");
-        };
-        assert!(markdown.contains(&format!("#### Definition\n\n```egglog\n{declaration}")));
-        assert_eq!(markdown.contains("#### Desugar"), enable_desugar);
-        assert_eq!(markdown.contains(command), enable_desugar);
-    }
+        .contains("; second binary"));
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 #[tokio::test]

@@ -77,12 +77,17 @@ async function activate(context) {
     status.show();
   }
 
+  function lspSettings() {
+    const executablePath = selection.executablePath ?? null;
+    return { egglog: { executablePath, enableDesugar: Boolean(executablePath) } };
+  }
+
   function publishSelection() {
     // Deliver the latest state in order without tying CLI commands to LSP startup.
     notifications = notifications.then(async () => {
       if (client.isRunning()) {
         await client.sendNotification("workspace/didChangeConfiguration", {
-          settings: { egglog: selection.state },
+          settings: lspSettings(),
         });
       }
     }).catch((error) => output.appendLine(`Could not update Egglog language server: ${error.message}`));
@@ -94,17 +99,14 @@ async function activate(context) {
       // Settings and trust can change while the filesystem lookup is in flight.
       for (;;) {
         if (!vscode.workspace.isTrusted) {
-          next = { restricted: true, state: { executablePath: null, enableDesugar: false } };
+          next = { restricted: true };
           break;
         }
         const value = configuredExecutable();
         const result = await resolveExecutable(value);
         if (vscode.workspace.isTrusted
             && value === configuredExecutable()) {
-          next = { value, ...result, state: {
-            executablePath: result.executablePath ?? null,
-            enableDesugar: Boolean(result.executablePath),
-          } };
+          next = { value, ...result };
           break;
         }
       }
@@ -139,7 +141,7 @@ async function activate(context) {
     client = new languageclient.LanguageClient("egglog", serverOptions, {
       documentSelector: [{ scheme: "file", language: "egglog" }],
       outputChannel: output,
-      initializationOptions: () => ({ egglog: selection.state }),
+      initializationOptions: lspSettings,
     });
     context.subscriptions.push(client.onDidChangeState(() => {
       if (client.isRunning()) publishSelection();
@@ -165,7 +167,7 @@ async function activate(context) {
 
   async function withExecutable(run) {
     const file = await savedEgglogPath();
-    if (!file || !vscode.workspace.isTrusted) return;
+    if (!file) return;
     let current;
     try {
       current = await refreshSelection();
@@ -173,7 +175,7 @@ async function activate(context) {
       vscode.window.showErrorMessage(`Could not update Egglog CLI. ${error.message}`);
       return;
     }
-    if (!current || current.restricted || !vscode.workspace.isTrusted) return;
+    if (current.restricted || !vscode.workspace.isTrusted) return;
     if (!current.executablePath) {
       if (await vscode.window.showErrorMessage(current.error, openSettings) === openSettings) {
         await vscode.commands.executeCommand(settingsCommand, executableSetting);

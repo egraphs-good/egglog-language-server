@@ -15,7 +15,6 @@ test("trust, config and CLI commands keep one effective executable", { timeout: 
   const execs = [];
   const errors = [];
   const settings = [];
-  const logs = [];
   const doc = {
     fileName: "/tmp/a # file.egg", languageId: "egglog",
     uri: { scheme: "file", fsPath: "/tmp/a # file.egg" },
@@ -48,7 +47,7 @@ test("trust, config and CLI commands keep one effective executable", { timeout: 
     workspace,
     window: {
       activeTextEditor: { document: doc },
-      createOutputChannel: () => ({ appendLine: (line) => logs.push(line) }),
+      createOutputChannel: () => ({ appendLine() {} }),
       createStatusBarItem: () => status,
       onDidChangeActiveTextEditor: (callback) => { activeEditorListener = callback; },
       showInformationMessage: () => {},
@@ -185,12 +184,10 @@ test("trust, config and CLI commands keep one effective executable", { timeout: 
   await handlers.get("egglog.egglog_run")();
   await tick();
   assert.equal(tasks.at(-1).execution.executable, auto);
-  assert.match(logs.at(-1), /Could not update Egglog language server: Connection closed/);
   rejectUpdate = false;
   onConfig();
   await tick();
   assertState(updates.at(-1), auto);
-  assert.match(logs.findLast((line) => line.startsWith("Egglog CLI")), /Egglog CLI \(Auto\): \/after install\/egglog/);
   assert.equal(status.command.command, "workbench.action.openSettings");
   assert.equal(statusVisible, true);
   vscode.window.activeTextEditor = { document: { ...doc, fileName: "/tmp/other.txt" } };

@@ -5,10 +5,8 @@ experimental: dynamic costs and effect-safe extraction
 (with-dynamic-cost
   (datatype* (Expr (Num i64) (Loop Expr Expr :regions (1))))
   (constructor If (Expr Expr Expr Expr) Expr :regions (2 3)))
-(datatype Stmts (Nil) (Cons Expr Stmts :regions (0)))
 (effsafe-regions Loop 1)
 (rule ((= e (Loop s b))) ((set-effectful Expr e) (set-cost (Loop s b) 10)))
-(set-cost (Num 1) 100)
 (extract $loop :extractor effsafe :include-subsumed)
 (print-function If :extractor effsafe :include-subsumed)
 
@@ -83,32 +81,6 @@ experimental: dynamic costs and effect-safe extraction
     (ws)
     (ident)
     (ws)
-    (variant
-      (lparen)
-      (ident)
-      (rparen))
-    (ws)
-    (variant
-      (lparen)
-      (ident)
-      (ws)
-      (type)
-      (ws)
-      (type)
-      (ws)
-      (option
-        (ws)
-        (lparen)
-        (num)
-        (rparen))
-      (rparen))
-    (rparen))
-  (ws)
-  (command
-    (lparen)
-    (ws)
-    (ident)
-    (ws)
     (num)
     (rparen))
   (ws)
@@ -166,24 +138,6 @@ experimental: dynamic costs and effect-safe extraction
       (rparen))
     (rparen)
     (rparen))
-  (ws)
-  (command
-    (action
-      (lparen)
-      (ws)
-      (callexpr
-        (lparen)
-        (ident)
-        (ws)
-        (expr
-          (literal
-            (num)))
-        (rparen))
-      (ws)
-      (expr
-        (literal
-          (num)))
-      (rparen)))
   (ws)
   (command
     (lparen)

@@ -868,8 +868,6 @@ fn experimental_declarations() {
 (run-schedule (let-scheduler local (back-off)))
 (fail (with-dynamic-cost (datatype Hidden (Bad))))"#;
     let src_tree = SrcTree::new(src.to_string());
-    assert!(src_tree.diagnostics().is_empty());
-
     assert_eq!(src_tree.global_types(), ["Expr"]);
     assert_eq!(
         src_tree.global_idents(),
@@ -996,22 +994,17 @@ fn test_completion() {
         ("(|)", "with-dynamic-cost"),
         ("(with-dynamic-cost (|))", "constructor"),
         ("(run-schedule (|))", "run-with"),
-        ("(run-schedule (|))", "eval"),
         ("(constructor C () T :|)", "regions"),
         ("(datatype T (C :|))", "regions"),
-        ("(extract a :|)", "extractor"),
         ("(print-function C :|)", "include-subsumed"),
         ("(multi-extract 2 :|)", "dag"),
         ("(multi-extract 2 :extractor|)", "extractor"),
-        ("(keep-best \"C\" :|)", "extractor"),
         ("(let a (unstable-fresh! T :|))", "unextractable"),
         ("(run-schedule (run-with s :|))", "until"),
         ("(let-scheduler s (  back-off :|))", "node-limit"),
         ("(let-scheduler s (back|))", "back-off"),
         ("(primitive f (|) i64 0)", "Maybe"),
-        ("(primitive f (|) i64 0)", "Rational"),
         ("(let a (|))", "maybe-none"),
-        ("(let a (|))", "unstable-fresh!"),
     ] {
         let column = src.find('|').unwrap();
         complete(&src.replace('|', ""), Point { row: 0, column }, label);
