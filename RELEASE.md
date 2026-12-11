@@ -1,7 +1,6 @@
 # Releasing Egglog for VS Code
 
-The extension ID is `egraphs-good.egglog-language`. The first release is
-`0.1.0`.
+The extension ID is `egraphs-good.egglog`.
 
 ## One-time setup
 
@@ -20,12 +19,12 @@ The extension ID is `egraphs-good.egglog-language`. The first release is
 
 For later versions, update `package.json` and `package-lock.json` together
 and merge the version change. From the latest merged `master` on a clean
-checkout, tag and push the matching version. For the first release:
+checkout, tag and push the matching version. For example, to publish `0.1.1`:
 
 ```sh
 git pull --ff-only origin master
-git tag -a v0.1.0 -m "Egglog VS Code extension 0.1.0"
-git push origin v0.1.0
+git tag -a v0.1.1 -m "Egglog VS Code extension 0.1.1"
+git push origin v0.1.1
 ```
 
 The release workflow checks the tag against `package.json` and runs the
