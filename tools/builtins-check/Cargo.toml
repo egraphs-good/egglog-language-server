@@ -1,0 +1,12 @@
+[package]
+name = "builtins-check"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Keep both engines out of the language server's dependency graph.
+[workspace]
+
+[dependencies]
+egglog = { git = "https://github.com/egraphs-good/egglog.git", rev = "4ae709f8ea82c4e8847a82424d29e22a34964281", default-features = false }
+egglog-experimental = { git = "https://github.com/egraphs-good/egglog-experimental.git", rev = "617437d2204edbf7a53013ca78006f742d07aa0d", default-features = false }

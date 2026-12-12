@@ -11,6 +11,7 @@ use tower_lsp::{Client, LanguageServer, LspService, Server};
 use tree_sitter::Node;
 use tree_sitter_highlight::{Highlight, HighlightConfiguration, HighlightEvent, Highlighter};
 
+mod builtins;
 #[cfg(test)]
 mod corpus;
 mod position;
