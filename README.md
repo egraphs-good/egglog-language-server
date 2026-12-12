@@ -104,6 +104,21 @@ It compares each program's syntax tree against the expected tree in the corpus, 
 You can also run a single program's test with
 `cd tree-sitter-egglog && tree-sitter test --include map`.
 
+### Built-in completions
+
+The language server offers built-in sorts and primitives without running an Egglog
+executable. To check the catalog when updating it or its pinned engine revisions:
+
+```sh
+cargo fetch --locked --manifest-path tools/builtins-check/Cargo.toml
+cargo run --offline --locked --manifest-path tools/builtins-check/Cargo.toml
+```
+
+The verifier checks that listed names exist, including primitives registered when
+representative generic sorts are instantiated. It reports stale entries but
+cannot yet discover newly registered primitives. The verifier's dependencies
+are separate from the language server and the extension package.
+
 ## License
 
 Codes are based on original [egglog](https://github.com/egraphs-good/egglog/tree/main/vscode/eggsmol-1.0.0) extension.
