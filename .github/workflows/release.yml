@@ -40,8 +40,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: egglog-vsix
+          pattern: egglog-vsix-*
           path: dist
+          merge-multiple: true
       - name: Attach the VSIX to the GitHub release
         uses: softprops/action-gh-release@v2
         with:
@@ -61,10 +62,14 @@ jobs:
           node-version: 24
       - uses: actions/download-artifact@v4
         with:
-          name: egglog-vsix
+          pattern: egglog-vsix-*
           path: dist
+          merge-multiple: true
       - name: Publish to the VS Code Marketplace
-        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath dist/*.vsix
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate \
+            --packagePath dist/*-"$version"-*.vsix dist/*-"$version".vsix
 
   open-vsx:
     needs: verify-and-package
@@ -78,7 +83,13 @@ jobs:
           node-version: 24
       - uses: actions/download-artifact@v4
         with:
-          name: egglog-vsix
+          pattern: egglog-vsix-*
           path: dist
+          merge-multiple: true
       - name: Publish to Open VSX
-        run: npx --yes ovsx@1.5.0 publish --trusted-publishing dist/*.vsix
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          npx --yes ovsx@1.5.0 publish --trusted-publishing --skip-duplicate \
+            --packagePath dist/*-"$version"-*.vsix
+          npx --yes ovsx@1.5.0 publish --trusted-publishing --skip-duplicate \
+            --packagePath dist/*-"$version".vsix

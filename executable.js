@@ -60,4 +60,24 @@ async function resolveExecutable(value, {
     : `Could not find egglog-experimental or egglog on this host's PATH.${windowsHint}` };
 }
 
-module.exports = { resolveExecutable };
+async function resolveLanguageServer(extensionPath, {
+  platform = process.platform,
+  checkExecutable = isExecutable,
+} = {}) {
+  const windows = platform === "win32";
+  const paths = windows ? path.win32 : path.posix;
+  const command = paths.join(extensionPath, "server",
+    windows ? "egglog-language-server.exe" : "egglog-language-server");
+  if (await checkExecutable(command, windows)) return { command };
+
+  const manifest = paths.join(extensionPath, "Cargo.toml");
+  const source = await fs.stat(manifest).catch(() => null);
+  if (source?.isFile()) {
+    return { command: "cargo", args: ["+stable", "run", "--release", "--manifest-path", manifest] };
+  }
+
+  return { error: `Bundled Egglog language server "${command}" is missing or cannot run. `
+    + `Source manifest "${manifest}" is unavailable.` };
+}
+
+module.exports = { resolveExecutable, resolveLanguageServer };

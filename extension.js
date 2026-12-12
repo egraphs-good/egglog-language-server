@@ -3,8 +3,9 @@ const vscode = require("vscode");
 const languageclient = require("vscode-languageclient");
 const { execFile } = require("node:child_process");
 const path = require("node:path");
+const { arch, platform } = require("node:process");
 const { promisify } = require("node:util");
-const { resolveExecutable } = require("./executable");
+const { resolveExecutable, resolveLanguageServer } = require("./executable");
 
 const execFileAsync = promisify(execFile);
 const executableSetting = "egglog.executablePath";
@@ -124,33 +125,56 @@ async function activate(context) {
     return refresh;
   }
 
-  await refreshSelection();
-  const serverOptions = {
-    command: "cargo",
-    args: [
-      "+stable", "run", "--release", "--manifest-path",
-      path.join(context.extensionPath, "Cargo.toml"),
-    ],
-  };
-  if (!vscode.workspace.isTrusted) {
-    // Cargo loads configuration from its working directory and its parents.
-    serverOptions.options = { cwd: context.extensionPath };
+  function reportServerError(detail, action, showReleases = false) {
+    const host = `${platform}-${arch}`;
+    output.appendLine(`Egglog language server on ${host}: ${detail}`);
+    const showOutput = "Show Output";
+    const releases = "GitHub Releases";
+    const actions = showReleases ? [showOutput, releases] : [showOutput];
+    void vscode.window.showErrorMessage(
+      `The Egglog language server could not start on ${host}. ${action}`, ...actions,
+    ).then((choice) => {
+      if (choice === showOutput) output.show();
+      if (choice === releases) {
+        return vscode.env.openExternal(vscode.Uri.parse(
+          "https://github.com/egraphs-good/egglog-language-server/releases/latest",
+        ));
+      }
+    });
   }
 
-  try {
-    client = new languageclient.LanguageClient("egglog", serverOptions, {
-      documentSelector: [{ scheme: "file", language: "egglog" }],
-      outputChannel: output,
-      initializationOptions: lspSettings,
-    });
-    context.subscriptions.push(client.onDidChangeState(() => {
-      if (client.isRunning()) publishSelection();
-    }));
-    void client.start().catch(() => {
-      vscode.window.showErrorMessage("egglog-language-server couldn't be started.");
-    });
-  } catch {
-    vscode.window.showErrorMessage("egglog-language-server couldn't be started.");
+  await refreshSelection();
+  const reinstall = "Reinstall the Egglog extension or try the source VSIX from GitHub Releases.";
+  const serverOptions = await resolveLanguageServer(context.extensionPath);
+  if (serverOptions.error) {
+    reportServerError(serverOptions.error, reinstall, true);
+  } else {
+    if (!vscode.workspace.isTrusted) {
+      // Cargo loads configuration from its working directory and its parents.
+      serverOptions.options = { cwd: context.extensionPath };
+    }
+
+    const onStartError = (error) => {
+      const { command, args = [] } = serverOptions;
+      const launch = [command, ...args].join(" ");
+      const action = command === "cargo"
+        ? "Check that stable Rust and Cargo are available on this editor host."
+        : reinstall;
+      reportServerError(`Could not start ${launch}. ${error?.message ?? error}`, action, command !== "cargo");
+    };
+    try {
+      client = new languageclient.LanguageClient("egglog", serverOptions, {
+        documentSelector: [{ scheme: "file", language: "egglog" }],
+        outputChannel: output,
+        initializationOptions: lspSettings,
+      });
+      context.subscriptions.push(client.onDidChangeState(() => {
+        if (client.isRunning()) publishSelection();
+      }));
+      void client.start().catch(onStartError);
+    } catch (error) {
+      onStartError(error);
+    }
   }
 
   context.subscriptions.push(
