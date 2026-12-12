@@ -46,6 +46,9 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             tree-sitter-egglog/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Check the Node binding and tree-sitter corpus
         working-directory: tree-sitter-egglog
         run: |
@@ -54,18 +57,105 @@ jobs:
           make test TS=./node_modules/.bin/tree-sitter
           make -B src/parser.c TS=./node_modules/.bin/tree-sitter
           git diff --exit-code -- src
-      - name: Package the extension
+      - name: Package the universal VSIX
         id: package
         run: |
           npm ci
           npm test
           vsix=$(node -p 'const { name, version } = require("./package.json"); name + "-" + version + ".vsix"')
           npx --yes @vscode/vsce@4.1.1 package --out "$vsix"
+          python .github/scripts/verify-vsix.py "$vsix"
           echo "path=$vsix" >> "$GITHUB_OUTPUT"
       - name: Upload the verified VSIX
         if: inputs.upload-vsix
         uses: actions/upload-artifact@v4
         with:
-          name: egglog-vsix
+          name: egglog-vsix-universal
+          path: ${{ steps.package.outputs.path }}
+          if-no-files-found: error
+
+  native-vsix:
+    name: Package ${{ matrix.vsix-target }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - vsix-target: darwin-arm64
+            runner: macos-15
+            rust-target: aarch64-apple-darwin
+          - vsix-target: darwin-x64
+            runner: macos-15-intel
+            rust-target: x86_64-apple-darwin
+          - vsix-target: linux-x64
+            runner: ubuntu-24.04
+            rust-target: x86_64-unknown-linux-musl
+          - vsix-target: linux-arm64
+            runner: ubuntu-24.04-arm
+            rust-target: aarch64-unknown-linux-musl
+          - vsix-target: win32-x64
+            runner: windows-2022
+            rust-target: x86_64-pc-windows-msvc
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUST_TARGET: ${{ matrix.rust-target }}
+      VSIX_TARGET: ${{ matrix.vsix-target }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-target }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+      - name: Build the standalone language server
+        env:
+          CARGO_PROFILE_RELEASE_STRIP: symbols
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            export "CC_${RUST_TARGET//-/_}=musl-gcc"
+          fi
+          cargo build --locked --release --package egglog-language-server --target "$RUST_TARGET"
+      - name: Package and verify the native VSIX
+        id: package
+        run: |
+          npm ci
+          server_name=egglog-language-server
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            server_name+=.exe
+          fi
+          built_server="target/$RUST_TARGET/release/$server_name"
+          mkdir -p server
+          cp "$built_server" "server/$server_name"
+          chmod 755 "server/$server_name"
+
+          ignore_file=$(mktemp .github/vsix-ignore.XXXXXX)
+          trap 'rm -f "$ignore_file"' EXIT
+          {
+            cat .vscodeignore
+            printf '\n%s\n' "!server/$server_name" Cargo.toml Cargo.lock \
+              'egglog-language-server/**' 'tree-sitter-egglog/**'
+          } > "$ignore_file"
+          vsix=$(node -p 'const { name, version } = require("./package.json"); `${name}-${version}-${process.env.VSIX_TARGET}.vsix`')
+          npx --yes @vscode/vsce@4.1.1 package --target "$VSIX_TARGET" --ignoreFile "$ignore_file" --out "$vsix"
+          python .github/scripts/verify-vsix.py "$vsix" --target "$VSIX_TARGET" --binary "$built_server"
+          echo "path=$vsix" >> "$GITHUB_OUTPUT"
+      - name: Upload the verified native VSIX
+        if: inputs.upload-vsix
+        uses: actions/upload-artifact@v4
+        with:
+          name: egglog-vsix-${{ matrix.vsix-target }}
           path: ${{ steps.package.outputs.path }}
           if-no-files-found: error

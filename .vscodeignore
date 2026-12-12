@@ -1,5 +1,7 @@
 target
+server/**
 *.vsix
+.github/**
 tree-sitter-egglog/node_modules
 tree-sitter-egglog/build
 .workstreams/**

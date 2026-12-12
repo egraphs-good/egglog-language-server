@@ -29,9 +29,19 @@ git tag -a v0.1.2 -m "Egglog VS Code extension 0.1.2"
 git push origin v0.1.2
 ```
 
-The release workflow checks the tag against `package.json` and runs the
-same Rust, grammar, Node binding, and VSIX checks as PR CI. It publishes
-the same verified VSIX to [GitHub Releases](https://github.com/egraphs-good/egglog-language-server/releases),
-the VS Code Marketplace, and Open VSX. The three publishing jobs run
-independently. If a publishing job fails, fix the reported problem and
-rerun failed jobs for the same tag.
+The release workflow checks the version tag and builds six VSIXs. Five packages
+bundle a native server for `darwin-arm64`, `darwin-x64`, `linux-arm64`,
+`linux-x64`, and `win32-x64`. The Linux packages are tested against glibc 2.28.
+The untargeted package keeps the Rust sources for platforms that build locally.
+
+The workflow sends the same verified VSIXs to
+[GitHub Releases](https://github.com/egraphs-good/egglog-language-server/releases),
+the VS Code Marketplace, and Open VSX. The registry jobs publish the targeted
+packages before the universal source fallback.
+
+The publishing jobs run independently. If a job fails after uploading some
+targets, rerun that job for the same workflow run. It skips active versions
+already published for a target. For Open VSX, wait for any pending scans to
+finish before retrying. If Open VSX rejects a package, address the reported
+error. Verify the five targets and the universal package are available from
+both registries after the retry.

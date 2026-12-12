@@ -17,14 +17,18 @@ syntax.
   and search for `egraphs-good.egglog` in your editor’s Extensions view.
   With the editor’s CLI installed, you can also run
   `codium --install-extension egraphs-good.egglog` or `cursor --install-extension egraphs-good.egglog`.
-- **Install a VSIX manually** — download `egglog-<version>.vsix` from
+- **Install a VSIX manually** — download a package from
   [GitHub Releases](https://github.com/egraphs-good/egglog-language-server/releases/latest).
-  Use **Extensions: Install from VSIX…** in your editor, or run
-  `code --install-extension ./egglog-<version>.vsix` in VS Code with the actual filename.
+  Choose `egglog-<version>-<platform>.vsix` for your platform or `egglog-<version>.vsix`
+  to build from source. Use **Extensions: Install from VSIX…** to install the file.
 
-The extension uses Cargo to build the language server on first opening an `.egg` file.
-On the editor host, install the stable Rust toolchain (1.90 or newer) and Cargo
-through [rustup](https://rustup.rs/), and have a C compiler available.
+The registries select a package for the editor host. Packages for macOS Intel
+and Apple Silicon, Linux x64 and arm64 (glibc 2.28 or newer), and Windows x64
+include a prebuilt language server. The universal source package is the fallback
+when the editor has no matching native package.
+The source package builds the server on first opening an `.egg` file. For that
+package, install stable Rust (1.90 or newer) and Cargo through
+[rustup](https://rustup.rs/), and have a C compiler available on the editor host.
 For Egglog versions before 3.0, use the [legacy VS Code extension](https://marketplace.visualstudio.com/items?itemName=hatookov.egglog-language)
 while it remains available.
 
@@ -79,7 +83,7 @@ Additionally, this project uses tree-sitter ABI 15, so any use of the Python, Go
 
 ## Build
 
-To build a VSIX locally with Node.js 24:
+To build the source VSIX locally with Node.js 24:
 
 ```bash
 npm ci

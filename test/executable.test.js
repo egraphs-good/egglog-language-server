@@ -4,7 +4,7 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { test } = require("node:test");
-const { resolveExecutable } = require("../executable");
+const { resolveExecutable, resolveLanguageServer } = require("../executable");
 
 test("Auto checks experimental before core, even in a later PATH directory", async (t) => {
   if (process.platform === "win32") return t.skip("POSIX executable permissions");
@@ -69,5 +69,22 @@ test("Windows accepts absolute native executables and skips batch wrappers", asy
   assert.match((await resolveExecutable("C:\\Tools\\compiler.bat", options)).error, /batch wrapper/);
   for (const relative of ["C:egglog", "\\egglog", ".\\egglog"]) {
     assert.match((await resolveExecutable(relative, options)).error, /absolute path/);
+  }
+});
+
+test("resolves the bundled language server on Windows and Unix", async () => {
+  for (const [platform, extensionPath, command] of [
+    ["win32", "C:\\Extensions with spaces\\egglog",
+      "C:\\Extensions with spaces\\egglog\\server\\egglog-language-server.exe"],
+    ["linux", "/extensions with spaces/egglog",
+      "/extensions with spaces/egglog/server/egglog-language-server"],
+  ]) {
+    const checkExecutable = async (file, windows) => {
+      assert.equal(file, command);
+      assert.equal(windows, platform === "win32");
+      return true;
+    };
+    assert.deepEqual(await resolveLanguageServer(extensionPath, { platform, checkExecutable }),
+      { command });
   }
 });
