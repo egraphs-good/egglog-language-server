@@ -63,15 +63,18 @@
         ],
         "commands": [
             {
-                "title": "egglog run",
+                "title": "Run",
+                "category": "Egglog",
                 "command": "egglog.egglog_run"
             },
             {
-                "title": "egglog desugar",
+                "title": "Desugar",
+                "category": "Egglog",
                 "command": "egglog.egglog_desugar"
             },
             {
-                "title": "egglog dot preview",
+                "title": "Dot Preview",
+                "category": "Egglog",
                 "command": "egglog.egglog_dot_preview"
             }
         ],
