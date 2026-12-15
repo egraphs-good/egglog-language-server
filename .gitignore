@@ -3,6 +3,7 @@
 # Added by cargo
 
 /target
+/tools/builtins-check/target
 __pycache__/
 *.vsix
 /server/

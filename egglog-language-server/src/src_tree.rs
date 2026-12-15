@@ -4,6 +4,7 @@ use streaming_iterator::StreamingIterator;
 use tower_lsp::lsp_types::*;
 use tree_sitter::{Node, Parser, Point, Query, QueryCursor, Tree, TreeCursor};
 
+use crate::builtins::{CORE_PRIMITIVES, CORE_SORTS, EXPERIMENTAL_PRIMITIVES, EXPERIMENTAL_SORTS};
 use crate::position::LineIndex;
 
 /// Tree-sitter patterns for top-level commands that define a type. `@name` captures its name.
@@ -354,160 +355,6 @@ impl SrcTree {
             }
         }
 
-        const BUILTIN_TYPES: &[&str] = &[
-            "Unit",
-            "bool",
-            "i64",
-            "f64",
-            "String",
-            "BigInt",
-            "BigRat",
-            "Map",
-            "Set",
-            "Vec",
-            "MultiSet",
-            "Pair",
-            "UnstableFn",
-            // egglog-experimental
-            "Rational",
-            "Maybe",
-        ];
-        const BUILTIN: &[&str] = &[
-            // Not a function but add here
-            "=",
-            // any sort
-            "!=",
-            "value-eq",
-            "ordering-min",
-            "ordering-max",
-            // bool
-            "not",
-            "and",
-            "or",
-            "xor",
-            "=>",
-            // i64 / f64 / BigInt / BigRat
-            "+",
-            "-",
-            "*",
-            "/",
-            "%",
-            "^",
-            "&",
-            "|",
-            "<<",
-            ">>",
-            "not-i64",
-            "<",
-            ">",
-            "<=",
-            ">=",
-            "bool-=",
-            "bool-<",
-            "bool->",
-            "bool-<=",
-            "bool->=",
-            "min",
-            "max",
-            "log2",
-            "abs",
-            "neg",
-            "pow",
-            "log",
-            "exp",
-            "sqrt",
-            "cbrt",
-            "floor",
-            "ceil",
-            "round",
-            "to-f64",
-            "to-i64",
-            "to-string",
-            // BigInt / BigRat
-            "bigint",
-            "bigrat",
-            "numer",
-            "denom",
-            "bits",
-            "not-Z",
-            "from-string",
-            // String
-            "count-matches",
-            "replace",
-            // Map
-            "map-empty",
-            "map-insert",
-            "map-get",
-            "map-contains",
-            "map-not-contains",
-            "map-remove",
-            "map-length",
-            "map-of",
-            // Set
-            "set-of",
-            "set-empty",
-            "set-insert",
-            "set-remove",
-            "set-get",
-            "set-contains",
-            "set-not-contains",
-            "set-union",
-            "set-diff",
-            "set-intersect",
-            "set-length",
-            // Vec
-            "vec-of",
-            "vec-empty",
-            "vec-append",
-            "vec-push",
-            "vec-pop",
-            "vec-get",
-            "vec-set",
-            "vec-remove",
-            "vec-length",
-            "vec-contains",
-            "vec-not-contains",
-            "vec-range",
-            "vec-union",
-            // MultiSet
-            "multiset-of",
-            "multiset-single",
-            "multiset-insert",
-            "multiset-remove",
-            "multiset-contains",
-            "multiset-not-contains",
-            "multiset-count",
-            "multiset-length",
-            "multiset-pick",
-            "multiset-pick-max",
-            "multiset-sum",
-            "multiset-subtract",
-            "multiset-intersection",
-            "multiset-reset-counts",
-            // Pair
-            "pair",
-            "pair-first",
-            "pair-second",
-            // UnstableFn
-            "unstable-fn",
-            "unstable-app",
-            // egglog-experimental
-            "rational",
-            "get-size!",
-            "get-node-size!",
-            "maybe-none",
-            "maybe-some",
-            "maybe-unwrap",
-            "maybe-unwrap-or",
-            "unstable-catch",
-            "unstable-maybe-match",
-            "map-fold-kv",
-            "f64-is-finite",
-            "unstable-subst",
-            "unstable-fresh!",
-            "back-off",
-        ];
-
         let root = self.tree.root_node();
 
         let mut node = root.named_descendant_for_point_range(pos, pos).unwrap();
@@ -515,6 +362,12 @@ impl SrcTree {
         if node.kind() == "rparen" {
             if let Some(p) = node.prev_sibling() {
                 node = p;
+            }
+        }
+        // An empty fact such as (check ()) can have a zero-width callee.
+        if node.is_missing() && node.kind() == "ident" {
+            if let Some(open) = node.prev_sibling().filter(|n| n.kind() == "lparen") {
+                node = open;
             }
         }
 
@@ -574,7 +427,7 @@ impl SrcTree {
             global_types
                 .iter()
                 .map(|s| s.as_str())
-                .chain(BUILTIN_TYPES.iter().copied())
+                .chain(CORE_SORTS.iter().chain(EXPERIMENTAL_SORTS).copied())
                 .map(|s| CompletionItem {
                     label: s.to_string(),
                     kind: Some(CompletionItemKind::CLASS),
@@ -700,7 +553,15 @@ impl SrcTree {
             globals
                 .iter()
                 .map(|s| s.as_str())
-                .chain(BUILTIN.iter().copied())
+                // Parser and scheduler forms can also occur in this position.
+                .chain(["="])
+                .chain(
+                    CORE_PRIMITIVES
+                        .iter()
+                        .chain(EXPERIMENTAL_PRIMITIVES)
+                        .copied(),
+                )
+                .chain(["unstable-fresh!", "back-off"])
                 .map(|s| CompletionItem {
                     label: s.to_string(),
                     kind: Some(CompletionItemKind::FUNCTION),
@@ -1005,6 +866,11 @@ fn test_completion() {
         ("(let-scheduler s (back|))", "back-off"),
         ("(primitive f (|) i64 0)", "Maybe"),
         ("(let a (|))", "maybe-none"),
+        ("(let a (|))", "bool-!="),
+        ("(let a (|))", "guard"),
+        ("(let a (|))", "multiset-remove-swapped"),
+        ("(let a (|))", "multiset-sum-multisets"),
+        ("(check (|))", "="),
     ] {
         let column = src.find('|').unwrap();
         complete(&src.replace('|', ""), Point { row: 0, column }, label);
